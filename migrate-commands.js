@@ -5,8 +5,20 @@ require('dotenv').config();
 
 const { REST, Routes } = require('discord.js');
 
+// ==========================================
+// SERVER CONFIGURATION
+// ==========================================
+
 const OLD_SERVER = '1547522469122805891';
 const NEW_SERVER = '1576074104279273542';
+
+const EXCLUDED_COMMANDS = [
+    'cleanup-bot-messages'
+];
+
+// ==========================================
+// MIGRATION
+// ==========================================
 
 async function migrate() {
     const token = process.env.DISCORD_TOKEN;
@@ -18,77 +30,142 @@ async function migrate() {
     const rest = new REST({ version: '10' })
         .setToken(token);
 
-    // Get the bot application's ID.
     const application = await rest.get(
         Routes.oauth2CurrentApplication()
     );
 
     const applicationId = application.id;
 
-    console.log('Fetching old server commands...');
+    console.log('[MIGRATION] Starting...');
+    console.log(`[MIGRATION] Old: ${OLD_SERVER}`);
+    console.log(`[MIGRATION] New: ${NEW_SERVER}`);
 
-    const oldCommands = await rest.get(
-        Routes.applicationGuildCommands(
-            applicationId,
-            OLD_SERVER
-        )
+    const oldRoute = Routes.applicationGuildCommands(
+        applicationId,
+        OLD_SERVER
     );
 
-    // Exclude the temporary cleanup command.
-    const commands = oldCommands
-        .filter(c => c.name !== 'cleanup-bot-messages')
-        .map(c => {
-            const command = {
-                name: c.name,
-                type: c.type,
-                description: c.description,
-                options: c.options || [],
-                default_member_permissions:
-                    c.default_member_permissions,
-                nsfw: c.nsfw || false
-            };
+    const newRoute = Routes.applicationGuildCommands(
+        applicationId,
+        NEW_SERVER
+    );
 
-            if (c.name_localizations) {
-                command.name_localizations =
-                    c.name_localizations;
-            }
+    // ==========================================
+    // FETCH EXISTING COMMANDS
+    // ==========================================
 
-            if (c.description_localizations) {
-                command.description_localizations =
-                    c.description_localizations;
-            }
+    const oldCommands = await rest.get(oldRoute);
+    const newCommands = await rest.get(newRoute);
 
-            return command;
-        });
+    const isAllowed = command =>
+        !EXCLUDED_COMMANDS.includes(command.name);
 
-    if (commands.length === 0) {
+    const oldAllowed = oldCommands.filter(isAllowed);
+    const newAllowed = newCommands.filter(isAllowed);
+
+    console.log(
+        `[MIGRATION] Old commands: ${oldCommands.length}`
+    );
+
+    console.log(
+        `[MIGRATION] New commands: ${newCommands.length}`
+    );
+
+    // ==========================================
+    // PREPARE COMMAND DEFINITIONS
+    // ==========================================
+
+    function prepare(command) {
+        const output = {
+            name: command.name,
+            type: command.type,
+            nsfw: command.nsfw || false
+        };
+
+        // Chat-input commands require descriptions.
+        if (command.type === 1) {
+            output.description = command.description;
+            output.options = command.options || [];
+        }
+
+        if (command.default_member_permissions != null) {
+            output.default_member_permissions =
+                command.default_member_permissions;
+        }
+
+        if (command.name_localizations) {
+            output.name_localizations =
+                command.name_localizations;
+        }
+
+        if (
+            command.type === 1 &&
+            command.description_localizations
+        ) {
+            output.description_localizations =
+                command.description_localizations;
+        }
+
+        if (command.contexts) {
+            output.contexts = command.contexts;
+        }
+
+        if (command.integration_types) {
+            output.integration_types =
+                command.integration_types;
+        }
+
+        return output;
+    }
+
+    // ==========================================
+    // CHOOSE COMMAND SOURCE
+    // ==========================================
+
+    let commands;
+
+    if (oldAllowed.length > 0) {
+        console.log(
+            '[MIGRATION] Using original server commands.'
+        );
+
+        commands = oldAllowed.map(prepare);
+
+    } else if (newAllowed.length > 0) {
+        console.log(
+            '[MIGRATION] Old commands already removed.'
+        );
+
+        console.log(
+            '[MIGRATION] Preserving new server commands.'
+        );
+
+        commands = newAllowed.map(prepare);
+
+    } else {
         throw new Error(
-            'No commands found. Old server was not changed.'
+            'No commands found in either server. ' +
+            'Nothing was changed.'
         );
     }
 
+    // ==========================================
+    // REGISTER COMMANDS IN NEW SERVER
+    // ==========================================
+
     console.log(
-        `Found ${commands.length} commands to migrate.`
+        `[MIGRATION] Registering ${commands.length} commands...`
     );
 
-    // STEP 1: Register in new server.
-    console.log('Registering commands in new server...');
+    await rest.put(newRoute, {
+        body: commands
+    });
 
-    await rest.put(
-        Routes.applicationGuildCommands(
-            applicationId,
-            NEW_SERVER
-        ),
-        { body: commands }
-    );
+    // ==========================================
+    // VERIFY NEW SERVER
+    // ==========================================
 
-    // STEP 2: Verify.
-    const verified = await rest.get(
-        Routes.applicationGuildCommands(
-            applicationId,
-            NEW_SERVER
-        )
-    );
+    const verified = await rest.get(newRoute);
 
     const expected = new Set(
         commands.map(c => `${c.type}:${c.name}`)
@@ -104,28 +181,52 @@ async function migrate() {
 
     if (!complete) {
         throw new Error(
-            'Verification failed. Old commands preserved.'
+            'New server verification failed. ' +
+            'Old commands have not been removed.'
         );
     }
 
     console.log(
-        `Verified ${verified.length} new-server commands.`
+        `[MIGRATION] Verified ${verified.length} commands.`
     );
 
-    // STEP 3: Unregister old server commands.
-    console.log('Removing old server commands...');
+    // ==========================================
+    // REMOVE COMMANDS FROM ORIGINAL SERVER
+    // ==========================================
 
-    await rest.put(
-        Routes.applicationGuildCommands(
-            applicationId,
-            OLD_SERVER
-        ),
-        { body: [] }
+    if (oldCommands.length > 0) {
+        console.log(
+            '[MIGRATION] Removing old server commands...'
+        );
+
+        await rest.put(oldRoute, {
+            body: []
+        });
+    }
+
+    const remaining = await rest.get(oldRoute);
+
+    if (remaining.length !== 0) {
+        throw new Error(
+            'Old server still has registered commands.'
+        );
+    }
+
+    // ==========================================
+    // SUCCESS
+    // ==========================================
+
+    console.log('================================');
+    console.log('MSRP COMMAND MIGRATION COMPLETE');
+    console.log('================================');
+
+    console.log(
+        `New server: ${verified.length} commands`
     );
 
-    console.log('MIGRATION COMPLETE!');
-    console.log('Old server commands: removed.');
-    console.log('New server commands: registered.');
+    console.log('Old server: 0 commands');
+    console.log('Cleanup command: excluded');
+    console.log('Migration successful!');
 }
 
 migrate().catch(error => {
