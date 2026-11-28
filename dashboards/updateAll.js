@@ -41,10 +41,11 @@ async function handleCommand(interaction) {
     outcomes.push({name,action:'failed',reason:String(error?.message || error).slice(0,180)});
    }
   }
+  await run('Shared White Icons', async () => { const { ensureIcons } = require('../utils/sharedIcons'); const count = await ensureIcons(guild); return {action:'updated',reason:`${count} reusable icons ready`}; });
   await run('Ticket Dashboard',()=>ticket.refreshForBulk(guild));
   await run('Session Dashboard',()=>session.refreshForBulk(interaction.client));
-  if (member.roles.cache.has(ROLE_BINDING_MANAGER)) await run('Role Bindings',()=>roleBindings.refreshForBulk(guild));
-  else outcomes.push({name:'Role Bindings',action:'skipped',reason:`Exclusive role <@&${ROLE_BINDING_MANAGER}> required.`});
+  if (member.roles.cache.has(ROLE_BINDING_MANAGER) || member.roles.cache.has(FOUNDER_ROLE) || interaction.memberPermissions?.has('Administrator')) await run('Role Bindings',()=>roleBindings.refreshForBulk(guild));
+  else outcomes.push({name:'Role Bindings',action:'skipped',reason:`Communications Director or Foundership role required.`});
   await run('Information Dashboard',()=>main.refreshForBulk(guild));
   await run('Staff Guides',()=>staff.refreshForBulk(guild));
   await run('Training Dashboards',()=>training.refreshForBulk(guild));

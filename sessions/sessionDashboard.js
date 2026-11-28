@@ -458,14 +458,18 @@ async function handleDisplayButton(interaction) {
 
 async function refreshForBulk(client) {
     const state = getState();
-    const channelId = sessionConfig.sessionChannelId;
+    const channelId = process.env.LSRP_SESSION_DASHBOARD_CHANNEL_ID || sessionConfig.sessionChannelId;
     if (!channelId) return {action:'skipped',reason:'No saved Session Dashboard channel; set LSRP_SESSION_DASHBOARD_CHANNEL_ID once to initialise.'};
-    const channel = await client.channels.fetch(channelId);
+    const guild = client.guilds.cache.get('1576074104279273542');
+    const channel = await guild?.channels.fetch(channelId).catch(error => { throw new Error(`Cannot access LSRP session channel ${channelId}: ${error.message}`); });
     if (channel?.guildId !== process.env.DISCORD_GUILD_ID) throw new Error(`Session dashboard channel ${channelId} is not in the LSRP guild.`);
     if (!channel || typeof channel.send !== 'function') throw new Error('Saved session channel unavailable.');
-    if (state.dashboardMessageId) {
+    if (state.dashboardMessageId && state.dashboardChannelId === channel.id) {
         const old = await channel.messages.fetch(state.dashboardMessageId).catch(error => {
-            if (error.code === 10008) return null;
+            if ([10008, 10003, 50001, 50013].includes(error.code)) {
+                console.warn(`[LSRP SESSIONS] Could not access old dashboard message: ${error.message}. Will create a new one.`);
+                return null;
+            }
             throw error;
         });
         if (old) {

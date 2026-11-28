@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 const path = require('node:path');
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType,
@@ -30,7 +31,7 @@ const commands = [new SlashCommandBuilder().setName('create-event')
 
 function permitted(interaction) { return Boolean(interaction.member?.roles?.cache?.has(STAFF_ROLE) || interaction.memberPermissions?.has('Administrator')); }
 function fmt(v='') { return String(v).replace(/\\n/g, '\n').replace(/@everyone|@here/gi, x => x.replace('@','@\u200b')).trim(); }
-function emoji(guild, name) { const e=guild?.emojis?.cache?.find(e=>e.name===name); return e ? {id:e.id,name:e.name} : undefined; }
+function emoji(guild,name){return sharedIcons.emojiData(guild,name) || undefined;}
 function sep() { return new SeparatorBuilder().setDivider(true); }
 function txt(s) { return new TextDisplayBuilder().setContent(s); }
 function menuEvent(e, guild) {

@@ -1390,6 +1390,10 @@ client.once(
 
 
 
+        // Initialise reusable white custom icons once per LSRP guild.
+        try { await require('./utils/sharedIcons').ensureIcons(client.guilds.cache.get(targetGuildId)); }
+        catch (error) { console.error('[LSRP ICONS] Initialisation failed:',error); }
+
         // SAFE START: background polling and command registration are opt-in.
         // Discord commands already registered in this guild work without re-PUTing
         // the complete command list on every deploy/reconnect.

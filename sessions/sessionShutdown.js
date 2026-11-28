@@ -127,7 +127,7 @@ function buildCountdownAnnouncement(shutdownAt) {
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 '## ⚠️ Server Shutdown Incoming\n' +
-                '**The current MSRP session is ending.**\n\n' +
+                '**The current LSRP session is ending.**\n\n' +
                 'The server will shut down in **3 minutes**. Please wrap up your role-plays and prepare to leave the server.\n\n' +
                 `**Shutdown:** <t:${unix}:R>`
             )
@@ -146,7 +146,7 @@ function buildShutdownAnnouncement() {
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 '## Session Shutdown\n' +
-                '**Thank you for role-playing with Melbourne State Roleplay!**\n\n' +
+                '**Thank you for role-playing with LSRP!**\n\n' +
                 'This session has now ended. We hope to see you again in the next session! 👋'
             )
         )
@@ -304,7 +304,7 @@ async function runNormalShutdown(interaction) {
         await runErlcCommand(`:prty ${countdownSeconds}`);
 
         await runErlcCommand(
-            `:m ${sessionConfig.shutdownGameMessage || 'The MSRP server will be shutting down in 3 minutes. Please wrap-up your role-plays'}`
+            `:m ${sessionConfig.shutdownGameMessage || 'The LSRP server will be shutting down in 3 minutes. Please wrap-up your role-plays'}`
         );
 
         await interaction.editReply({

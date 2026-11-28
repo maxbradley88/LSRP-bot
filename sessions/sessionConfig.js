@@ -1,39 +1,37 @@
+
 module.exports = {
     // Channel used for all session vote/start announcements.
-    announcementChannelId: '1547544325792202782',
-    sessionChannelId: '1547544325792202782',
+    announcementChannelId: '1576083693506793533',
+    sessionChannelId: '1576083693506793533',
 
-    // Roles pinged when a vote starts and when a session starts.
+    // Session Ping role + @here (handled by sessionVote.js).
     pingRoleIds: [
-        '1557196999793840220',
-        '1547541940197793832'
+        '1576081429706580120'
     ],
     announcementRoleIds: [
-        '1557196999793840220',
-        '1547541940197793832'
+        '1576081429706580120'
     ],
 
     // Role allowed to run session control commands.
-    sessionControlRoleId: '1548126738876342272',
+    sessionControlRoleId: '1576081521595645952',
 
-    // Existing staff role retained for anything else that uses it.
-    staffRoleId: '1547535313096810546',
+    // General staff role.
+    staffRoleId: '1576081472035491954',
 
-    joinUrl: 'https://erlc.gg/join/MSRPAU',
-    fallbackJoinCode: 'MSRPAU',
-    serverCode: 'MSRPAU',
+    // ER:LC server isn't ready yet.
+joinUrl: 'https://erlc.gg/join/LSSRPB',
+fallbackJoinCode: 'LSSRPB',
+serverCode: 'LSSRPB',
 
-    // Fallback values only. Melonly server info takes priority on the dashboard.
-    serverName: 'Melbourne State Roleplay | Strict | VC | New',
-    serverOwner:
-        '[monkeyman443hi](https://www.roblox.com/users/3927928067/profile?friendshipSourceType=PlayerSearch)',
+    // Server information.
+    serverName: 'LSRP | Strict | VC | New',
+serverOwner: '[Jimmy638459](https://www.roblox.com/users/profile?username=Jimmy638459)',
 
     dashboardRefreshMs: 30_000,
     refreshIntervalMs: 30_000,
     maxPlayers: 50,
 
-    // Melonly currently has no documented public session-start endpoint.
-    // We still attempt the helper, but failure will NOT block the Discord session.
+    // Melonly session-start integration.
     attemptMelonlyStart: false,
 
     // Shutdown flow.
@@ -41,5 +39,5 @@ module.exports = {
     shutdownAnnouncementLifetimeMs: 60 * 60 * 1000,
     shutdownLockdownRefreshMs: 15_000,
     shutdownGameMessage:
-        'The MSRP server will be shutting down in 3 minutes. Please wrap-up your role-plays'
+        'The LSRP server will be shutting down in 3 minutes. Please wrap up your role-plays.'
 };

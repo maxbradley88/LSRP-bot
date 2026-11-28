@@ -1,5 +1,5 @@
 /**
- * MSRP Google Forms → Discord bridge (one installable trigger PER Google Form).
+ * LSRP Google Forms → Discord bridge (one installable trigger PER Google Form).
  * Create a Google Apps Script project bound to the form, paste this file, set
  * script properties listed in SETUP.md, and install onFormSubmit trigger.
  * The transport webhook is NOT the final application post; the bot processes it.
@@ -7,9 +7,9 @@
 function onFormSubmit(e) {
   if (!e || !e.response || !e.source) throw new Error('Use an installable Google Form submit trigger');
   var props = PropertiesService.getScriptProperties();
-  var webhook = props.getProperty('MSRP_DISCORD_WEBHOOK_URL');
-  var secret = props.getProperty('MSRP_FORMS_SECRET');
-  var formName = props.getProperty('MSRP_FORM_NAME');
+  var webhook = props.getProperty('LSRP_DISCORD_WEBHOOK_URL');
+  var secret = props.getProperty('LSRP_FORMS_SECRET');
+  var formName = props.getProperty('LSRP_FORM_NAME');
   if (!webhook || !secret || !formName) throw new Error('Missing application bridge Script Properties');
   var items = e.response.getItemResponses();
   if (!items.length) throw new Error('No responses received');
@@ -31,7 +31,7 @@ function onFormSubmit(e) {
   var response = UrlFetchApp.fetch(webhook, {
     method: 'post',
     payload: {
-      'payload_json': JSON.stringify({content: 'msrp_form_bridge', allowed_mentions:{parse:[]}}),
+      'payload_json': JSON.stringify({content: 'lsrp_form_bridge', allowed_mentions:{parse:[]}}),
       'files[0]': Utilities.newBlob(envelope, 'application/json', 'msrp_application.json')
     },
     muteHttpExceptions: true

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const runtimePath = path.join(__dirname, 'sessionRuntimeData.json');
-const LSRP_SESSION_CHANNEL = require('./sessionConfig').sessionChannelId;
+const LSRP_SESSION_CHANNEL = process.env.LSRP_SESSION_DASHBOARD_CHANNEL_ID || require('./sessionConfig').sessionChannelId;
 
 function loadRuntime() {
     try {

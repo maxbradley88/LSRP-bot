@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,12 +41,12 @@ function emoji(guild,name,fallback) {
   return e ? `<${e.animated?'a':''}:${e.name}:${e.id}>` : fallback;
 }
 function layout(guild,guides) {
-  const people=guild?.emojis?.cache?.find(x=>x.name==='msrp_event_people');
-  const chain=guild?.emojis?.cache?.find(x=>x.name==='msrp_chain');
-  const whiteGroup=new ButtonBuilder().setLabel('Whitelisted Group').setStyle(ButtonStyle.Link).setURL(BUTTON_1)
-    .setEmoji(people ? {id:people.id,name:people.name,animated:people.animated} : '👥');
-  const melony=new ButtonBuilder().setLabel('Melony Dashboard').setStyle(ButtonStyle.Link).setURL(BUTTON_2)
-    .setEmoji(chain ? {id:chain.id,name:chain.name,animated:chain.animated} : '🔗');
+  const people=sharedIcons.findIcon(guild,'msrp_event_people');
+  const chain=sharedIcons.findIcon(guild,'msrp_chain');
+  const whiteGroup=new ButtonBuilder().setLabel('Whitelisted Group').setStyle(ButtonStyle.Link).setURL(BUTTON_1);
+  if (people) whiteGroup.setEmoji(sharedIcons.emojiData(guild,'people'));
+  const melony=new ButtonBuilder().setLabel('Melony Dashboard').setStyle(ButtonStyle.Link).setURL(BUTTON_2);
+  if (chain) melony.setEmoji(sharedIcons.emojiData(guild,'link'));
   const links=new ActionRowBuilder().addComponents(whiteGroup,melony);
   const menu=new StringSelectMenuBuilder().setCustomId(MENU_ID).setPlaceholder('Guides')
     .addOptions(guides.length ? guides.map((g,i)=>new StringSelectMenuOptionBuilder().setLabel(g.name.slice(0,100)).setValue(String(i))) : [new StringSelectMenuOptionBuilder().setLabel('No guides available yet').setValue('empty')]);

@@ -1,4 +1,4 @@
-# MSRP Application Review: Setup (one-time + each Google Form)
+# LSRP Application Review: Setup (one-time + each Google Form)
 
 ## 1. Roles and channel
 Review channel: `1563809877359337603`
@@ -17,15 +17,15 @@ The webhook URL is like `https://discord.com/api/webhooks/WEBHOOK_ID/WEBHOOK_SEC
 Set in the bot's host environment (`.env` or hosting Variables):
 
 ```
-MSRP_FORMS_WEBHOOK_ID=WEBHOOK_ID_FROM_URL
-MSRP_FORMS_SECRET=A_RANDOM_SHARED_SECRET_AT_LEAST_32_CHARACTERS
-MSRP_FOUNDER_IDS=FIRST_FOUNDER_DISCORD_ID,SECOND_FOUNDER_DISCORD_ID,THIRD_FOUNDER_DISCORD_ID
+LSRP_FORMS_WEBHOOK_ID=WEBHOOK_ID_FROM_URL
+LSRP_FORMS_SECRET=A_RANDOM_SHARED_SECRET_AT_LEAST_32_CHARACTERS
+LSRP_FOUNDER_IDS=FIRST_FOUNDER_DISCORD_ID,SECOND_FOUNDER_DISCORD_ID,THIRD_FOUNDER_DISCORD_ID
 ```
 
 If the webhook is in a separate queue/staging channel (recommended), also set:
 
 ```
-MSRP_FORMS_QUEUE_CHANNEL_ID=YOUR_STAGING_CHANNEL_ID
+LSRP_FORMS_QUEUE_CHANNEL_ID=YOUR_STAGING_CHANNEL_ID
 ```
 
 **Exactly three** different Discord IDs must be configured as founders. Each also must hold the Foundership role to approve, deny, or force approve. This prevents other people with the same role from substituting for a required founder.
@@ -45,17 +45,17 @@ The main Information Dashboard's Applications menu uses the registered form link
 2. In the form, open **Extensions → Apps Script** (or create a script project bound to the form).
 3. Paste `GoogleAppsScript.gs`.
 4. In Project Settings → Script Properties, add:
-   - `MSRP_DISCORD_WEBHOOK_URL`: full URL from step 2
-   - `MSRP_FORMS_SECRET`: the same secret as in bot config
-   - `MSRP_FORM_NAME`: `Game Staff` (for Game Staff) or `Support Staff` (for Support Staff), matching `/form-manage` exactly
+   - `LSRP_DISCORD_WEBHOOK_URL`: full URL from step 2
+   - `LSRP_FORMS_SECRET`: the same secret as in bot config
+   - `LSRP_FORM_NAME`: `Game Staff` (for Game Staff) or `Support Staff` (for Support Staff), matching `/form-manage` exactly
 5. In Apps Script Triggers, **add trigger** for `onFormSubmit`, event source **From form**, event type **On form submit**, then authorise it.
-6. Repeat separately for the other form (same code, different `MSRP_FORM_NAME`).
+6. Repeat separately for the other form (same code, different `LSRP_FORM_NAME`).
 7. Submit a test response. The bot should delete the transport webhook message and post its own Components V2 review message.
 
 A published Google Form *link* cannot install a trigger for you. Changing only the public link of the same form does not require reinstalling the trigger. Replacing a form with a new Google Form does require setting up the trigger on the new form.
 
 ## 6. Enable the new slash command
-Set `MSRP_REGISTER_COMMANDS=1` for one bot restart, then restore it to `0` and restart. This registers `/form-manage` without repeatedly replacing all commands.
+Set `LSRP_REGISTER_COMMANDS=1` for one bot restart, then restore it to `0` and restart. This registers `/form-manage` without repeatedly replacing all commands.
 
 ## 7. Review behaviour
 - Every verified bridge submission creates a single persistent application record.

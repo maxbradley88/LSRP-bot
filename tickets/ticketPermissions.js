@@ -217,7 +217,7 @@ async function applyTicketPermissions(
     {
         departmentKey = null,
         claimedBy = null,
-        reason = 'Sync MSRP ticket permissions'
+        reason = 'Sync LSRP ticket permissions'
     } = {}
 ) {
     if (!channel?.guild || !channel?.permissionOverwrites) {

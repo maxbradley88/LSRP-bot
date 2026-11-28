@@ -252,7 +252,7 @@ async function createTicket(
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
                     .setContent(
-                        '**Thank you for using the MSRP support system**\n\n' +
+                        '**Thank you for using the LSRP support system**\n\n' +
                         'One of our support staff will assist you shortly, ' +
                         'please provide any evidence or required context that ' +
                         'may help our staff.'
@@ -318,7 +318,7 @@ async function createTicket(
 
     try {
         await ticketMessage.pin(
-            'Pin MSRP ticket control container'
+            'Pin LSRP ticket control container'
         );
     } catch (error) {
         console.error(

@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 const {
     Client,
     GatewayIntentBits,
@@ -65,9 +66,7 @@ async function execute(interaction) {
 
         // Share the existing custom application emoji with the ticket dashboard.
         // Avoid unnecessary Discord API calls or creating a duplicate emoji.
-        const applicationsEmoji = interaction.guild.emojis.cache.find(
-            emoji => emoji.name === 'msrp_applications'
-        );
+        const applicationsEmoji = sharedIcons.findIcon(interaction.guild,'msrp_applications');
         if (applicationsEmoji) {
             iconMap.applications = {
                 id: applicationsEmoji.id,
@@ -151,7 +150,7 @@ async function refreshForBulk(guild) {
         const emoji = getTicketEmoji(guild,key);
         if (emoji) map[key] = emoji;
     }
-    const applicationEmoji = guild.emojis.cache.find(e=>e.name==='msrp_applications');
+    const applicationEmoji = sharedIcons.findIcon(guild,'msrp_applications');
     if (applicationEmoji) map.applications = {id:applicationEmoji.id,name:applicationEmoji.name};
     const payload = createTicketDashboard(map);
     if (old) {

@@ -105,7 +105,7 @@ async function ensurePinned(message) {
     if (!message || message.pinned) return;
 
     try {
-        await message.pin('Pin MSRP ticket control container');
+        await message.pin('Pin LSRP ticket control container');
     } catch (error) {
         console.error('[TICKET STATUS PIN ERROR]', error);
     }

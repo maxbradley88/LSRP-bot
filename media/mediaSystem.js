@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 'use strict';
 // LSRP Media Project Manager v2. Existing prototype data is left untouched.
 const fs=require('node:fs');
@@ -22,7 +23,7 @@ function load(){try{const x=JSON.parse(fs.readFileSync(FILE,'utf8'));return {...
 function save(x){fs.mkdirSync(path.dirname(FILE),{recursive:true});const tmp=FILE+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(x,null,2));fs.renameSync(tmp,FILE);}
 function management(i){return Boolean(i.memberPermissions?.has('Administrator')||[ROLES.founder,ROLES.head,ROLES.senior].some(r=>i.member?.roles?.cache?.has(r)));}
 function media(i){return management(i)||[ROLES.member,ROLES.trial].some(r=>i.member?.roles?.cache?.has(r));}
-function icon(g,n){const e=g?.emojis?.cache?.find(x=>x.name===n&&x.available!==false);return e?e.toString()+' ':'';}
+function icon(g,n){const txt=sharedIcons.iconText(g,n);return txt?txt+' ':'';}
 function safe(s,n=1200){const x=String(s??'').trim().replace(/@/g,'@\u200b').replace(/<(?=[@!#&])/g,'<\u200b').replace(/([\\*_~`|])/g,'\\$1');return (x||'—').slice(0,n);}
 function status(s){return ({pending:'Pending Approval',denied:'Denied',not_started:'Not Started',in_progress:'In Progress',on_hold:'On Hold',awaiting_review:'Awaiting Review',changes_requested:'Changes Requested',completed:'Completed',cancelled:'Cancelled'})[s]||s;}
 function colour(s){return ({pending:0xE4AC36,denied:0xCF4C56,not_started:0x737D8B,in_progress:0x4389DA,on_hold:0xE4AC36,awaiting_review:0x9366CE,changes_requested:0xDC8D33,completed:0x38A66A,cancelled:0xCF4C56})[s]||0x737D8B;}

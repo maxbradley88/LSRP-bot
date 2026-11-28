@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 const {
     SlashCommandBuilder,
     ContainerBuilder,
@@ -55,14 +56,10 @@ function pingText() {
     return `@here ${roleIds.map(id => `<@&${id}>`).join(' ')}`.trim();
 }
 
-function findEmoji(guild, names) {
-    return guild?.emojis?.cache?.find(emoji =>
-        names.includes(emoji.name?.toLowerCase())
-    ) || null;
-}
+function findEmoji(guild,names){return names.map(name=>sharedIcons.findIcon(guild,name) || guild?.emojis?.cache?.find(e=>e.name===name)).find(Boolean)||null;}
 
 function buildVoteAnnouncement(guild, target) {
-    const voteEmoji = findEmoji(guild, ['msrp_vote', 'vote']);
+const voteEmoji = findEmoji(guild, ['lsrp_vote', 'msrp_vote', 'vote']);
     const icon = voteEmoji ? `${voteEmoji} ` : '';
 
     return new ContainerBuilder()
@@ -94,8 +91,10 @@ function buildStartedAnnouncement(guild) {
             new TextDisplayBuilder().setContent(
                 `## ${icon}Session Started\n` +
                 '**A session has started!**\n\n' +
-                'Join using the **Join** button on the Sessions Dashboard, or use the server code below.\n\n' +
-                `**Server code:** \`${sessionConfig.fallbackJoinCode || sessionConfig.serverCode}\``
+(sessionConfig.joinUrl
+    ? 'Join using the **Join** button on the Sessions Dashboard, or use the server code below.\n\n'
+    : 'Join using the server code below.\n\n') +
+`**Server code:** \`${sessionConfig.fallbackJoinCode || sessionConfig.serverCode}\``
             )
         );
 }

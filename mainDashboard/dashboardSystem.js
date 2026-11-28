@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 const path = require('node:path');
 const {
     ActionRowBuilder,
@@ -1135,6 +1136,7 @@ async function refreshForBulk(guild) {
         if (!channel || channel.guildId !== guild.id) return {action:'skipped',reason:'No valid LSRP Information Dashboard channel. Set LSRP_MAIN_DASHBOARD_CHANNEL_ID on bot-hosting.net.'};
     }
     if (!channel || typeof channel.send !== 'function') throw new Error('Saved Information Dashboard channel is unavailable.');
+    await sharedIcons.ensureIcons(guild);
     const icons = getDashboardIcons(guild);
     const payload = { flags: MessageFlags.IsComponentsV2, components: [buildMainDashboard(icons)], files: attachmentFiles(), allowedMentions: { parse: [] } };
     let message = null;

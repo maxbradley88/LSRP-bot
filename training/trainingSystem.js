@@ -1,3 +1,4 @@
+const sharedIcons = require('../utils/sharedIcons');
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -79,11 +80,7 @@ function save(data) {
 function files() {
   return [new AttachmentBuilder(BANNER, { name: 'ticket-dashboard.png' }), new AttachmentBuilder(FOOTER, { name: 'image.png' })];
 }
-function emoji(guild, name) {
-  // No emoji creation. Deleting a custom emoji simply removes it from future buttons.
-  const e = guild?.emojis?.cache?.find?.(v => v.name === name && v.available !== false);
-  return e ? { id: e.id, name: e.name, animated: e.animated } : null;
-}
+function emoji(guild,name) { return sharedIcons.emojiData(guild,name); }
 function numberEmoji(guild, phase) {
   return emoji(guild, `msrp_number_${phase}`) || emoji(guild, `msrp_${phase}`);
 }

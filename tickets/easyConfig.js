@@ -27,7 +27,7 @@ module.exports = {
             'Failure to comply with any of the above rules may result in your **ticket being voided and the situation being referred for further investigation.**\n\n' +
             'By selecting **Yes** when creating a ticket, you confirm that you have read, understood, and agree to follow the rules of our Support System.\n\n' +
             '---\n\n' +
-            '## MSRP Foundership Team'
+            '## LSRP Foundership Team'
     },
 
 
@@ -68,21 +68,21 @@ module.exports = {
 
 
     // SERVER CHANNELS
-    communitySupportChannelId: '1547546126008328232',
-    dashboardChannelId: '1547544348508557393',
-    transcriptChannelId: '1556207732833394698',
+    communitySupportChannelId: '1576083761567633578',
+    dashboardChannelId: '1576083688997789877',
+    transcriptChannelId: '1576083948210094120',
 
 
     // TICKET CATEGORIES
-    supportCategoryId: '1549002104037965924',
-    seniorCategoryId: '1549002139253211199',
-    reportsAppealsCategoryId: '1556229657550921729',
+    supportCategoryId: '1576083668634443960',
+    seniorCategoryId: '1576083671038042354',
+    reportsAppealsCategoryId: '1576083673286049882',
 
 
     // STAFF ROLES
-    supportStaffRoleId: '1556203938427183105',
-    seniorSupportStaffRoleId: '1556204783256346676',
-    reportsAppealsRoleId: '1556224456152719361',
+    supportStaffRoleId: '1576081484551295150',
+    seniorSupportStaffRoleId: '1576081486371750200',
+    reportsAppealsRoleId: '1576081487449686169',
 
 
     // ==========================================
@@ -96,7 +96,7 @@ module.exports = {
             icon: 'circle-help',
             description: 'Get help with a general question or issue.',
             category: 1,
-            roleId: '1556203938427183105',
+            roleId: '1576081484551295150',
             buttonColor: 'Primary',
 
             questions: [
@@ -132,7 +132,7 @@ module.exports = {
             icon: 'arrow-up-circle',
             description: 'Request assistance from a member of Senior Support Staff.',
             category: 2,
-            roleId: '1556204783256346676',
+            roleId: '1576081486371750200',
             buttonColor: 'Secondary',
 
             questions: [
@@ -168,7 +168,7 @@ module.exports = {
             icon: 'triangle-alert',
             description: 'Report a user with evidence of rule-breaking.',
             category: 3,
-            roleId: '1556224456152719361',
+            roleId: '1576081487449686169',
             buttonColor: 'Danger',
 
             questions: [
@@ -220,7 +220,7 @@ module.exports = {
             icon: 'clipboard-list',
             description: 'Submit an appeal for incorrect moderation.',
             category: 3,
-            roleId: '1556224456152719361',
+            roleId: '1576081487449686169',
             buttonColor: 'Success',
 
             questions: [
@@ -272,7 +272,7 @@ module.exports = {
             icon: 'ellipsis',
             description: 'Get support for other requests.',
             category: 1,
-            roleId: '1556203938427183105',
+            roleId: '1576081484551295150',
             buttonColor: 'Secondary',
 
             questions: [
