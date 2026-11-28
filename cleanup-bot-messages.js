@@ -143,7 +143,17 @@ module.exports = {
                 ),
                 ...movable.map(item => item.current)
             ];
-
+console.log('[ROLE ORDER DIAGNOSTICS]', {
+    botHighestRole: bot.roles.highest.name,
+    botHighestPosition: botPosition,
+    rolesToMove: desiredOrder.length,
+    roles: desiredOrder.map(role => ({
+        name: role.name,
+        position: role.position,
+        editable: role.editable,
+        managed: role.managed
+    }))
+});
         const rolePositions = desiredOrder.map(
     (role, index) => ({
         role: role.id,
