@@ -300,8 +300,8 @@ async function handleComponent(i){if(!i.customId?.startsWith('msrpm:'))return fa
  }catch(e){console.error('[MEDIA PROJECTS] Interaction error:',e);await respond(i,`Unable to update project: ${String(e.message||e).slice(0,300)}`).catch(()=>{});return true;}
 }
 async function refreshForBulk(guild) {
- const c = await guild.channels.fetch(PROJECT_CHANNEL);
- if (!c || typeof c.send !== 'function') throw Error('Media Projects channel unavailable.');
+ const c = await guild.channels.fetch(PROJECT_CHANNEL).catch(()=>null);
+ if (!c || c.guildId !== guild.id || typeof c.send !== 'function') throw Error('Media Projects channel unavailable.');
  const data = load();
  let message = null;
  if (data.dashboard?.messageId) {

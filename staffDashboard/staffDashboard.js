@@ -61,8 +61,8 @@ function layout(guild,guides) {
 }
 function files() { return [new AttachmentBuilder(BANNER,{name:'ticket-dashboard.png'}),new AttachmentBuilder(FOOTER,{name:'image.png'})]; }
 async function channelFor(guild) {
-  const channel=await guild.channels.fetch(CHANNEL_ID);
-  if(!channel?.isTextBased?.() || typeof channel.send!=='function') throw Error('Staff dashboard channel is unavailable.');
+  const channel=await guild.channels.fetch(CHANNEL_ID).catch(()=>null);
+  if(!channel || channel.guildId!==guild.id || !channel.isTextBased?.() || typeof channel.send!=='function') throw Error(`LSRP Staff Guides channel ${CHANNEL_ID} unavailable in guild ${guild.id}. Check deployment and permissions.`);
   return channel;
 }
 async function updateDashboard(guild,data,{create=false}={}) {

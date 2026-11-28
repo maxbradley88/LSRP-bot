@@ -24,7 +24,7 @@ const BOTTOM_IMAGE = path.join(__dirname, '..', 'images', 'image.png');
 const commands = [
     new SlashCommandBuilder()
         .setName('send-dashboard')
-        .setDescription('Sends the main MSRP dashboard.'),
+        .setDescription('Sends the main LSRP dashboard.'),
 
     new SlashCommandBuilder()
         .setName('add-dashboard-role')
@@ -173,7 +173,7 @@ const commands = [
 
     new SlashCommandBuilder()
         .setName('server-advert-manage')
-        .setDescription('Set or replace the MSRP server advert.')
+        .setDescription('Set or replace the LSRP server advert.')
         .addStringOption(option => option.setName('advert').setDescription('Advert text (replaces the previous advert).').setRequired(true).setMaxLength(4000)),
 
     new SlashCommandBuilder()
@@ -289,7 +289,7 @@ function buildMainDashboard(icons) {
         icons.partnership
     );
 
-    const advertButton = applyEmoji(new ButtonBuilder().setCustomId('main_dash_advert').setLabel('MSRP Advert').setStyle(ButtonStyle.Secondary), icons.applications);
+    const advertButton = applyEmoji(new ButtonBuilder().setCustomId('main_dash_advert').setLabel('LSRP Advert').setStyle(ButtonStyle.Secondary), icons.applications);
 
     return new ContainerBuilder()
         .addMediaGalleryComponents(
@@ -377,7 +377,7 @@ async function executeCommand(interaction) {
         if (!advert) { await interaction.reply({content: '❌ Advert cannot be empty.', flags: MessageFlags.Ephemeral}); return true; }
         data.serverAdvert = advert;
         saveData(data);
-        await interaction.reply({content: '✅ MSRP server advert saved. The dashboard button will show the latest version.', flags: MessageFlags.Ephemeral});
+        await interaction.reply({content: '✅ LSRP server advert saved. The dashboard button will show the latest version.', flags: MessageFlags.Ephemeral});
         return true;
     }
 
@@ -696,8 +696,8 @@ async function showConditions(interaction) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '## MSRP Partnership Conditions\n\n' +
-                'View the conditions MSRP requires for your server to partner with us!\n\n' +
+                '## LSRP Partnership Conditions\n\n' +
+                'View the conditions LSRP requires for your server to partner with us!\n\n' +
                 'We would love to have you join us, apply your server for a partnership through a ticket.'
             )
         )
@@ -718,7 +718,7 @@ async function showConditions(interaction) {
 async function showRulesMenu(interaction, icons) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent('## MSRP Rules\n\nMelbourne State Roleplay follows a strict rule program. If rules are broken you WILL be infracted. View our game or server rules below.')
+            new TextDisplayBuilder().setContent('## LSRP Rules\n\nLSRP follows a strict rule program. If rules are broken you WILL be infracted. View our game or server rules below.')
         )
         .addSeparatorComponents(new SeparatorBuilder())
         .addActionRowComponents(
@@ -769,7 +769,7 @@ async function showDepartments(interaction) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '## MSRP Roleplay Departments\n\nUse the buttons below to find out more about the current departments Melbourne State Roleplay offers!'
+                '## LSRP Roleplay Departments\n\nUse the buttons below to find out more about the current departments LSRP offers!'
             )
         )
         .addSeparatorComponents(new SeparatorBuilder());
@@ -834,7 +834,7 @@ async function showPartnerships(interaction, icons) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '## MSRP Partnerships\n\nMelbourne State Roleplay has a range of partnerships with other servers that can be seen below!'
+                '## LSRP Partnerships\n\nLSRP has a range of partnerships with other servers that can be seen below!'
             )
         )
         .addSeparatorComponents(new SeparatorBuilder());
@@ -925,7 +925,7 @@ async function showApplications(interaction) {
     }
     const container = new ContainerBuilder()
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-            '## Apply at MSRP today!\n\n' +
+            '## Apply at LSRP today!\n\n' +
             'We would love to have you join our team! Select an application below, or open a higher-up support ticket to enquire about a fast pass.'
         ))
         .addSeparatorComponents(new SeparatorBuilder());
@@ -949,8 +949,8 @@ async function showChainOfCommand(interaction) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                '## MSRP Roles\n\n' +
-                'See the current staff roles that Melbourne State Roleplay has.\n\n' +
+                '## LSRP Roles\n\n' +
+                'See the current staff roles that LSRP has.\n\n' +
                 'To apply see the apply dropdown on the dashboard (or) request a fast pass through a higher up support ticket - applications are always open for our game staff!'
             )
         )
@@ -1004,10 +1004,10 @@ async function toggleNotification(interaction, id) {
 
     try {
         if (hasRole) {
-            await member.roles.remove(role, 'MSRP main dashboard notification preference');
+            await member.roles.remove(role, 'LSRP main dashboard notification preference');
             await interaction.reply({ content: `✅ **${item.name}** notifications have been removed.`, flags: MessageFlags.Ephemeral });
         } else {
-            await member.roles.add(role, 'MSRP main dashboard notification preference');
+            await member.roles.add(role, 'LSRP main dashboard notification preference');
             await interaction.reply({ content: `✅ **${item.name}** notifications have been enabled.`, flags: MessageFlags.Ephemeral });
         }
     } catch (error) {
@@ -1125,14 +1125,20 @@ async function handleInteraction(interaction) {
 async function refreshForBulk(guild) {
     const data = loadData();
     const { channelId: savedChannelId, messageId } = data.dashboard || {};
-    const channelId = savedChannelId || process.env.MSRP_MAIN_DASHBOARD_CHANNEL_ID;
-    if (!channelId) return { action: 'skipped', reason: 'No saved Information Dashboard channel. Set MSRP_MAIN_DASHBOARD_CHANNEL_ID once to initialise.' };
-    const channel = await guild.channels.fetch(channelId);
+    const channelId = savedChannelId || process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID;
+    if (!channelId) return { action: 'skipped', reason: 'No saved Information Dashboard channel. Set LSRP_MAIN_DASHBOARD_CHANNEL_ID once to initialise.' };
+    let channel = await guild.channels.fetch(channelId).catch(() => null);
+    if (!channel || channel.guildId !== guild.id) {
+        // A saved dashboard channel from MSRP must never be reused in LSRP.
+        const overrideId = process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID;
+        channel = overrideId ? await guild.channels.fetch(overrideId).catch(() => null) : null;
+        if (!channel || channel.guildId !== guild.id) return {action:'skipped',reason:'No valid LSRP Information Dashboard channel. Set LSRP_MAIN_DASHBOARD_CHANNEL_ID on bot-hosting.net.'};
+    }
     if (!channel || typeof channel.send !== 'function') throw new Error('Saved Information Dashboard channel is unavailable.');
     const icons = getDashboardIcons(guild);
     const payload = { flags: MessageFlags.IsComponentsV2, components: [buildMainDashboard(icons)], files: attachmentFiles(), allowedMentions: { parse: [] } };
     let message = null;
-    if (messageId) {
+    if (messageId && savedChannelId === channel.id) {
         try { message = await channel.messages.fetch(messageId); }
         catch (error) { if (error.code !== 10008) throw error; }
     }

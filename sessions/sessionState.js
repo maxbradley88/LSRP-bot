@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const runtimePath = path.join(__dirname, 'sessionRuntimeData.json');
+const LSRP_SESSION_CHANNEL = require('./sessionConfig').sessionChannelId;
 
 function loadRuntime() {
     try {
@@ -21,8 +22,8 @@ const state = {
     emptySince: null,
     shuttingDown: false,
 
-    dashboardChannelId: runtime.dashboardChannelId || null,
-    dashboardMessageId: runtime.dashboardMessageId || null,
+    dashboardChannelId: runtime.dashboardChannelId === LSRP_SESSION_CHANNEL ? runtime.dashboardChannelId : null,
+    dashboardMessageId: runtime.dashboardChannelId === LSRP_SESSION_CHANNEL ? (runtime.dashboardMessageId || null) : null,
     voteAnnouncementChannelId: null,
     voteAnnouncementMessageId: null,
     sessionAnnouncementChannelId: null,

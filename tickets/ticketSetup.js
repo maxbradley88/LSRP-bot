@@ -125,8 +125,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const BULK_DATA_PATH = path.join(__dirname, 'ticketDashboard.runtime.json');
 async function refreshForBulk(guild) {
-    const channel = await guild.channels.fetch(config.supportChannelId);
-    if (!channel || typeof channel.send !== 'function') throw new Error('Support ticket dashboard channel unavailable.');
+    const channel = await guild.channels.fetch(config.supportChannelId).catch(() => null);
+    if (!channel || channel.guildId !== guild.id || typeof channel.send !== 'function') throw new Error(`LSRP ticket dashboard channel ${config.supportChannelId} unavailable in guild ${guild.id}. Check deployed tickets/easyConfig.js and bot permissions.`);
     let messageId = null;
     try { messageId = JSON.parse(fs.readFileSync(BULK_DATA_PATH,'utf8')).messageId; } catch (_) {}
     let old = null;

@@ -229,7 +229,7 @@ async function buildSessionDashboard({ guild, liveData = null, forceInactive = f
 
     let joinButton;
 
-    if (isSessionActive) {
+if (isSessionActive && sessionConfig.joinUrl) {
         // Discord link buttons always use the Link style. They cannot be green,
         // but this is now a direct one-click ER:LC link with no rules form.
         joinButton = applyEmoji(
@@ -268,10 +268,10 @@ async function buildSessionDashboard({ guild, liveData = null, forceInactive = f
 
     // The public server code is intentionally fixed and is not taken
     // from Melonly.
-    const serverCode =
-        sessionConfig.serverCode ||
-        sessionConfig.fallbackJoinCode ||
-        'MSRPAU';
+ const serverCode =
+    sessionConfig.serverCode ||
+    sessionConfig.fallbackJoinCode ||
+    'LSSRPB';
 
     const container = new ContainerBuilder()
         .addMediaGalleryComponents(
@@ -458,9 +458,10 @@ async function handleDisplayButton(interaction) {
 
 async function refreshForBulk(client) {
     const state = getState();
-    const channelId = state.dashboardChannelId || process.env.MSRP_SESSION_DASHBOARD_CHANNEL_ID;
-    if (!channelId) return {action:'skipped',reason:'No saved Session Dashboard channel; set MSRP_SESSION_DASHBOARD_CHANNEL_ID once to initialise.'};
+    const channelId = sessionConfig.sessionChannelId;
+    if (!channelId) return {action:'skipped',reason:'No saved Session Dashboard channel; set LSRP_SESSION_DASHBOARD_CHANNEL_ID once to initialise.'};
     const channel = await client.channels.fetch(channelId);
+    if (channel?.guildId !== process.env.DISCORD_GUILD_ID) throw new Error(`Session dashboard channel ${channelId} is not in the LSRP guild.`);
     if (!channel || typeof channel.send !== 'function') throw new Error('Saved session channel unavailable.');
     if (state.dashboardMessageId) {
         const old = await channel.messages.fetch(state.dashboardMessageId).catch(error => {

@@ -1373,6 +1373,20 @@ client.once(
 
         );
 
+        // This bot is dedicated to LSRP. Leave MSRP or any unintended guild.
+        const targetGuildId = '1576074104279273542';
+        if (process.env.DISCORD_GUILD_ID !== targetGuildId) {
+            console.error('[LSRP] DISCORD_GUILD_ID is incorrect; expected ' + targetGuildId);
+            return;
+        }
+        for (const guild of client.guilds.cache.values()) {
+            if (guild.id !== targetGuildId) {
+                console.warn(`[LSRP] Leaving unintended guild: ${guild.id}`);
+                await guild.leave().catch(error => console.error('[LSRP] Could not leave guild:', error));
+            }
+        }
+
+
 
 
 
@@ -1461,6 +1475,12 @@ formReviewSystem.formManageCommand.toJSON(),
 );
 
 
+
+client.on('guildCreate', guild => {
+    if (guild.id !== '1576074104279273542') {
+        void guild.leave().catch(error => console.error('[LSRP] Unable to leave unintended guild:', error));
+    }
+});
 
 client.on(
     'guildMemberUpdate',

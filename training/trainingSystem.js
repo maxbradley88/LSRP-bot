@@ -597,7 +597,7 @@ async function synchronizeLegacyResets(client) {
     }
     try {
       const guildId = process.env.DISCORD_GUILD_ID || client.guilds.cache.first()?.id;
-      if (!guildId) throw new Error('Cannot locate the MSRP guild for claim reset.');
+      if (!guildId) throw new Error('Cannot locate the LSRP guild for claim reset.');
       const guild = await client.guilds.fetch(guildId);
       const channel = await guild.channels.fetch(record.kind === 'host' ? DASHBOARD_CHANNEL : REQUESTS_CHANNEL);
       const original = await channel.messages.fetch(messageId);
@@ -635,4 +635,42 @@ function registerAnnouncements(client) {
     } catch (e) { console.error('[TRAINING] Announcement relay failed:', e); }
   });
 }
-module.exports = { command, hostCommand, resultDashboardCommand, handleCommand, handleComponent, registerAnnouncements };
+
+// Bulk refresh safely recreates training dashboards within the configured LSRP channels.
+async function refreshForBulk(guild) {
+  const targets = [
+    { name: 'Training Requests', channelId: DASHBOARD_CHANNEL, key: 'dashboardId', build: () => dashboard(guild) },
+    { name: 'Training Results Publisher', channelId: RESULTS_DASHBOARD_CHANNEL, key: 'resultDashboardId', build: () => resultsDashboard(guild) }
+  ];
+  const data = load();
+  const outcomes = [];
+  for (const target of targets) {
+    try {
+      const channel = await guild.channels.fetch(target.channelId).catch(() => null);
+      if (!channel || channel.guildId !== guild.id || typeof channel.send !== 'function') {
+        outcomes.push({name:target.name, action:'failed', reason:`LSRP channel <#${target.channelId}> unavailable`});
+        continue;
+      }
+      let existing = null;
+      if (data[target.key]) existing = await channel.messages.fetch(data[target.key]).catch(() => null);
+      const payload = {
+        components: [target.build()], files: files(),
+        flags: MessageFlags.IsComponentsV2, allowedMentions: {parse: []}
+      };
+      let message;
+      if (existing) {
+        message = await existing.edit({...payload, attachments: []});
+      } else {
+        message = await channel.send(payload);
+      }
+      data[target.key] = message.id;
+      save(data);
+      outcomes.push({name:target.name, action:existing?'updated':'created', url:message.url});
+    } catch (error) {
+      outcomes.push({name:target.name, action:'failed', reason:String(error?.message || error).slice(0,160)});
+    }
+  }
+  return outcomes;
+}
+
+module.exports = { command, hostCommand, resultDashboardCommand, handleCommand, handleComponent, registerAnnouncements, refreshForBulk };
