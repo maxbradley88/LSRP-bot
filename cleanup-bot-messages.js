@@ -3,288 +3,160 @@
 
 const {
     SlashCommandBuilder,
-    MessageFlags,
-    PermissionFlagsBits
+    ModalBuilder,
+    LabelBuilder,
+    TextInputBuilder,
+    TextInputStyle,
+    PermissionFlagsBits,
+    MessageFlags
 } = require('discord.js');
 
-const SOURCE_ID = '1547522469122805891';
-const DESTINATION_ID = '1576074104279273542';
-const ALLOWED_USER_ID = '997445860893937667';
-
-let running = false;
+const SOURCE_SERVER_ID = '1547522469122805891';
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('cleanup-bot-messages')
-        .setDescription('Fix copied server role ordering.'),
+        .setDescription('Manage bot messages.'),
 
     async execute(interaction) {
         if (
             !interaction.inGuild() ||
-            interaction.guildId !== SOURCE_ID ||
-            interaction.user.id !== ALLOWED_USER_ID
+            interaction.guildId !== SOURCE_SERVER_ID
         ) {
             return interaction.reply({
-                content: 'Command unavailable.',
+                content: 'This command is only available in MSRP.',
                 flags: MessageFlags.Ephemeral
             });
         }
 
-        if (running) {
+        const channel = interaction.channel;
+
+        if (!channel?.messages?.fetch) {
             return interaction.reply({
-                content: 'Role ordering is already running.',
+                content: 'Please use this command in a text channel.',
                 flags: MessageFlags.Ephemeral
             });
         }
 
-        running = true;
+        const userPermissions =
+            channel.permissionsFor(interaction.user);
+
+        if (!userPermissions?.has(
+            PermissionFlagsBits.ManageMessages
+        )) {
+            return interaction.reply({
+                content:
+                    'You need Manage Messages permission ' +
+                    'in this channel.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        // Open a popup without adding slash-command options.
+        const modalId = `cleanup_one:${interaction.id}`;
+
+        const modal = new ModalBuilder()
+            .setCustomId(modalId)
+            .setTitle('Delete Bot Message');
+
+        const messageInput = new TextInputBuilder()
+            .setCustomId('message_id')
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('Paste the Discord message ID')
+            .setRequired(true)
+            .setMinLength(17)
+            .setMaxLength(20);
+
+        modal.addLabelComponents(
+            new LabelBuilder()
+                .setLabel('Message ID')
+                .setDescription(
+                    'Enter the ID of a bot message in this channel.'
+                )
+                .setTextInputComponent(messageInput)
+        );
+
+        await interaction.showModal(modal);
+
+        // Wait for the user to submit the popup.
+        let submission;
 
         try {
-            await interaction.deferReply({
-                flags: MessageFlags.Ephemeral
+            submission = await interaction.awaitModalSubmit({
+                filter: i =>
+                    i.customId === modalId &&
+                    i.user.id === interaction.user.id,
+                time: 120000
             });
+        } catch {
+            // Popup was closed or timed out.
+            return;
+        }
 
-            const source = interaction.guild;
-            const target = await interaction.client.guilds.fetch(
-                DESTINATION_ID
+        await submission.deferReply({
+            flags: MessageFlags.Ephemeral
+        });
+
+        const messageId = submission.fields
+            .getTextInputValue('message_id')
+            .trim();
+
+        if (!/^\d{17,20}$/.test(messageId)) {
+            return submission.editReply(
+                '❌ Invalid Discord message ID.'
+            );
+        }
+
+        try {
+            // Recheck permissions before deletion.
+            const member = await interaction.guild.members.fetch(
+                submission.user.id
             );
 
-            if (target.ownerId !== ALLOWED_USER_ID) {
-                throw new Error(
-                    'Destination server ownership does not match.'
-                );
-            }
-
-            const bot = await target.members.fetchMe();
-
-            if (!bot.permissions.has(
-                PermissionFlagsBits.ManageRoles
+            if (!channel.permissionsFor(member)?.has(
+                PermissionFlagsBits.ManageMessages
             )) {
-                throw new Error(
-                    'Bot needs Manage Roles in the destination.'
+                return submission.editReply(
+                    '❌ You no longer have permission ' +
+                    'to manage messages in this channel.'
                 );
             }
 
-            const [sourceRoles, targetRoles] =
-                await Promise.all([
-                    source.roles.fetch(),
-                    target.roles.fetch()
-                ]);
+            const message =
+                await channel.messages.fetch(messageId);
 
-            // Original roles, highest to lowest.
-            const original = [...sourceRoles.values()]
-                .filter(role =>
-                    role &&
-                    role.id !== source.id &&
-                    !role.managed
-                )
-                .sort((a, b) =>
-                    b.position - a.position
+            if (
+                message.author?.id !==
+                interaction.client.user.id
+            ) {
+                return submission.editReply(
+                    '❌ This message was not sent by this bot.'
                 );
-
-            const destination = [...targetRoles.values()]
-                .filter(role =>
-                    role &&
-                    role.id !== target.id &&
-                    !role.managed
-                );
-
-            const warnings = [];
-            const matched = [];
-            const used = new Set();
-
-            // Match existing destination roles by name.
-            for (const oldRole of original) {
-                const matches = destination.filter(role =>
-                    role.name === oldRole.name &&
-                    !used.has(role.id)
-                );
-
-                if (matches.length !== 1) {
-                    warnings.push(
-                        `${oldRole.name}: ${
-                            matches.length === 0
-                                ? 'missing'
-                                : 'ambiguous role name'
-                        }`
-                    );
-                    continue;
-                }
-
-                matched.push({
-                    original: oldRole,
-                    current: matches[0]
-                });
-
-                used.add(matches[0].id);
             }
 
-            console.log('[ROLE FIX] Starting', {
-                matched: matched.length,
-                missing: warnings.length,
-                botRole: bot.roles.highest.name,
-                botPosition: bot.roles.highest.position
+            await message.delete();
+
+            console.log('[BOT MESSAGE CLEANUP]', {
+                server: interaction.guildId,
+                channel: channel.id,
+                message: messageId,
+                requestedBy: submission.user.id
             });
 
-            let moved = 0;
-            let alreadyCorrect = 0;
-            let failed = 0;
-            let permissionBlocked = false;
-
-            // Move one role at a time.
-            // Highest original role goes directly below the bot.
-            // All remaining roles follow in descending order.
-
-            for (let i = 0; i < matched.length; i++) {
-                const item = matched[i];
-
-                const refreshedBot =
-                    await target.members.fetchMe();
-
-                const currentRoles =
-                    await target.roles.fetch();
-
-                const role =
-                    currentRoles.get(item.current.id);
-
-                if (!role) {
-                    failed++;
-                    warnings.push(
-                        `${item.original.name}: role disappeared`
-                    );
-                    continue;
-                }
-
-                const botPosition =
-                    refreshedBot.roles.highest.position;
-
-                const desiredPosition =
-                    botPosition - 1 - i;
-
-                if (desiredPosition < 1) {
-                    failed++;
-                    warnings.push(
-                        'No more manageable positions available.'
-                    );
-                    break;
-                }
-
-                if (!role.editable || role.managed) {
-                    failed++;
-                    warnings.push(
-                        `${role.name}: role cannot be edited`
-                    );
-                    continue;
-                }
-
-                if (role.position === desiredPosition) {
-                    alreadyCorrect++;
-                    continue;
-                }
-
-                try {
-                    await role.setPosition(
-                        desiredPosition,
-                        'Restore original MSRP role hierarchy'
-                    );
-
-                    moved++;
-
-                    console.log(
-                        `[ROLE FIX] ${moved} moved: ` +
-                        `${role.name} -> ${desiredPosition}`
-                    );
-
-                } catch (error) {
-                    failed++;
-
-                    warnings.push(
-                        `${role.name}: ${error.message}`
-                    );
-
-                    console.error(
-                        '[ROLE FIX ERROR]',
-                        role.name,
-                        error.message
-                    );
-
-                    if (error.code === 50013) {
-                        permissionBlocked = true;
-                        break;
-                    }
-                }
-            }
-
-            // Verify the final relative ordering.
-            const finalRoles = await target.roles.fetch();
-
-            const actualOrder = matched
-                .map(item =>
-                    finalRoles.get(item.current.id)
-                )
-                .filter(Boolean)
-                .sort((a, b) =>
-                    b.position - a.position
-                )
-                .map(role => role.id);
-
-            const expectedOrder = matched
-                .map(item => item.current.id);
-
-            const verified =
-                actualOrder.length === expectedOrder.length &&
-                expectedOrder.every(
-                    (id, index) =>
-                        id === actualOrder[index]
-                );
-
-            const summary = [
-                '**MSRP Role Ordering Report**',
-                '',
-                `Roles matched: ${matched.length}/${original.length}`,
-                `Roles moved: ${moved}`,
-                `Already in position: ${alreadyCorrect}`,
-                `Failed moves: ${failed}`,
-                `Correct relative order: ${verified ? 'YES' : 'NO'}`,
-                '',
-                permissionBlocked
-                    ? 'Discord rejected an individual role move with Missing Permissions. Processing stopped.'
-                    : 'Role ordering pass completed.',
-                '',
-                warnings.length
-                    ? `Warnings:\n${warnings.slice(0, 8).join('\n')}`
-                    : 'No role matching warnings.',
-                '',
-                'Original server unchanged.'
-            ].join('\n');
-
-            console.log(
-                '[ROLE FIX REPORT]\n' + summary
-            );
-
-            await interaction.editReply(
-                summary.slice(0, 1900)
+            await submission.editReply(
+                `✅ Successfully deleted bot message ` +
+                `\`${messageId}\` from <#${channel.id}>.`
             );
 
         } catch (error) {
             console.error(
-                '[ROLE FIX FAILED]',
+                '[BOT MESSAGE CLEANUP ERROR]',
                 error
             );
 
-            if (interaction.deferred) {
-                await interaction.editReply(
-                    `Role ordering stopped: ${error.message}`
-                );
-            } else {
-                await interaction.reply({
-                    content: `Role ordering stopped: ${error.message}`,
-                    flags: MessageFlags.Ephemeral
-                });
-            }
-
-        } finally {
-            running = false;
+            await submission.editReply(
+                `❌ Could not delete message: ${error.message}`
+            );
         }
     }
 };
