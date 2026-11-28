@@ -16,7 +16,7 @@ let running = false;
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('cleanup-bot-messages')
-        .setDescription('Repair the copied server role hierarchy.'),
+        .setDescription('Fix copied server role ordering.'),
 
     async execute(interaction) {
         if (
@@ -32,42 +32,46 @@ module.exports = {
 
         if (running) {
             return interaction.reply({
-                content: 'Role repair is already running.',
+                content: 'Role ordering is already running.',
                 flags: MessageFlags.Ephemeral
             });
         }
 
         running = true;
 
-        await interaction.deferReply({
-            flags: MessageFlags.Ephemeral
-        });
-
         try {
+            await interaction.deferReply({
+                flags: MessageFlags.Ephemeral
+            });
+
             const source = interaction.guild;
+            const target = await interaction.client.guilds.fetch(
+                DESTINATION_ID
+            );
 
-            const destination =
-                await interaction.client.guilds.fetch(
-                    DESTINATION_ID
+            if (target.ownerId !== ALLOWED_USER_ID) {
+                throw new Error(
+                    'Destination server ownership does not match.'
                 );
+            }
 
-            const bot =
-                await destination.members.fetchMe();
+            const bot = await target.members.fetchMe();
 
             if (!bot.permissions.has(
                 PermissionFlagsBits.ManageRoles
             )) {
                 throw new Error(
-                    'Bot needs Manage Roles in the new server.'
+                    'Bot needs Manage Roles in the destination.'
                 );
             }
 
-            const [sourceRoles, destinationRoles] =
+            const [sourceRoles, targetRoles] =
                 await Promise.all([
                     source.roles.fetch(),
-                    destination.roles.fetch()
+                    target.roles.fetch()
                 ]);
 
+            // Original roles, highest to lowest.
             const original = [...sourceRoles.values()]
                 .filter(role =>
                     role &&
@@ -75,211 +79,209 @@ module.exports = {
                     !role.managed
                 )
                 .sort((a, b) =>
-                    a.position - b.position
+                    b.position - a.position
                 );
 
-            const existing = [...destinationRoles.values()]
+            const destination = [...targetRoles.values()]
                 .filter(role =>
                     role &&
-                    role.id !== destination.id &&
+                    role.id !== target.id &&
                     !role.managed
                 );
 
             const warnings = [];
-            const used = new Set();
             const matched = [];
+            const used = new Set();
 
-            // Match each role by unique name.
+            // Match existing destination roles by name.
             for (const oldRole of original) {
-                const candidates = existing.filter(role =>
+                const matches = destination.filter(role =>
                     role.name === oldRole.name &&
                     !used.has(role.id)
                 );
 
-                if (candidates.length !== 1) {
+                if (matches.length !== 1) {
                     warnings.push(
                         `${oldRole.name}: ${
-                            candidates.length === 0
+                            matches.length === 0
                                 ? 'missing'
-                                : 'duplicate names'
+                                : 'ambiguous role name'
                         }`
                     );
-
                     continue;
                 }
 
-                const current = candidates[0];
-                used.add(current.id);
-
                 matched.push({
                     original: oldRole,
-                    current
+                    current: matches[0]
                 });
+
+                used.add(matches[0].id);
             }
 
-            const botPosition =
-                bot.roles.highest.position;
+            console.log('[ROLE FIX] Starting', {
+                matched: matched.length,
+                missing: warnings.length,
+                botRole: bot.roles.highest.name,
+                botPosition: bot.roles.highest.position
+            });
 
-            // Only move roles that the bot can manage.
-            const movable = matched.filter(item =>
-                item.current.position < botPosition &&
-                item.current.editable
-            );
+            let moved = 0;
+            let alreadyCorrect = 0;
+            let failed = 0;
+            let permissionBlocked = false;
 
-            const blocked = matched.filter(item =>
-                !movable.includes(item)
-            );
+            // Move one role at a time.
+            // Highest original role goes directly below the bot.
+            // All remaining roles follow in descending order.
 
-            // Keep unmatched destination roles as well.
-            const unmatched = existing.filter(role =>
-                !used.has(role.id) &&
-                role.position < botPosition &&
-                role.editable
-            );
+            for (let i = 0; i < matched.length; i++) {
+                const item = matched[i];
 
-            const desiredOrder = [
-                ...unmatched.sort(
-                    (a, b) => a.position - b.position
-                ),
-                ...movable.map(item => item.current)
-            ];
-console.log('[ROLE ORDER DIAGNOSTICS]', {
-    botHighestRole: bot.roles.highest.name,
-    botHighestPosition: botPosition,
-    rolesToMove: desiredOrder.length,
-    roles: desiredOrder.map(role => ({
-        name: role.name,
-        position: role.position,
-        editable: role.editable,
-        managed: role.managed
-    }))
-});
-        const rolePositions = desiredOrder.map(
-    (role, index) => ({
-        role: role.id,
-        position: index + 1
-    })
-);
+                const refreshedBot =
+                    await target.members.fetchMe();
 
-console.log('[ROLE ORDER DIAGNOSTICS]', {
-    botHighestRole: bot.roles.highest.name,
-    botHighestPosition: botPosition,
-    rolesToMove: rolePositions.length,
-    highestRequestedPosition:
-        rolePositions.length
-            ? Math.max(...rolePositions.map(r => r.position))
-            : 0,
-    rolesAboveBot: existing
-        .filter(r => r.position >= botPosition)
-        .map(r => ({
-            name: r.name,
-            position: r.position
-        }))
-});
+                const currentRoles =
+                    await target.roles.fetch();
 
-            let reordered = 0;
-            let orderingError = null;
+                const role =
+                    currentRoles.get(item.current.id);
 
-            try {
-                if (rolePositions.length) {
-                    await destination.roles.setPositions(
-                        rolePositions
+                if (!role) {
+                    failed++;
+                    warnings.push(
+                        `${item.original.name}: role disappeared`
                     );
-                    reordered = rolePositions.length;
+                    continue;
                 }
-            } catch (error) {
-                orderingError = error.message;
-                console.error(
-                    '[ROLE ORDER ERROR]',
-                    error
-                );
+
+                const botPosition =
+                    refreshedBot.roles.highest.position;
+
+                const desiredPosition =
+                    botPosition - 1 - i;
+
+                if (desiredPosition < 1) {
+                    failed++;
+                    warnings.push(
+                        'No more manageable positions available.'
+                    );
+                    break;
+                }
+
+                if (!role.editable || role.managed) {
+                    failed++;
+                    warnings.push(
+                        `${role.name}: role cannot be edited`
+                    );
+                    continue;
+                }
+
+                if (role.position === desiredPosition) {
+                    alreadyCorrect++;
+                    continue;
+                }
+
+                try {
+                    await role.setPosition(
+                        desiredPosition,
+                        'Restore original MSRP role hierarchy'
+                    );
+
+                    moved++;
+
+                    console.log(
+                        `[ROLE FIX] ${moved} moved: ` +
+                        `${role.name} -> ${desiredPosition}`
+                    );
+
+                } catch (error) {
+                    failed++;
+
+                    warnings.push(
+                        `${role.name}: ${error.message}`
+                    );
+
+                    console.error(
+                        '[ROLE FIX ERROR]',
+                        role.name,
+                        error.message
+                    );
+
+                    if (error.code === 50013) {
+                        permissionBlocked = true;
+                        break;
+                    }
+                }
             }
 
-            // Verify actual role order afterwards.
-            const freshRoles =
-                await destination.roles.fetch();
+            // Verify the final relative ordering.
+            const finalRoles = await target.roles.fetch();
 
-            const freshBot =
-                await destination.members.fetchMe();
-
-            const actual = movable
-                .map(item => freshRoles.get(item.current.id))
+            const actualOrder = matched
+                .map(item =>
+                    finalRoles.get(item.current.id)
+                )
                 .filter(Boolean)
                 .sort((a, b) =>
-                    a.position - b.position
+                    b.position - a.position
+                )
+                .map(role => role.id);
+
+            const expectedOrder = matched
+                .map(item => item.current.id);
+
+            const verified =
+                actualOrder.length === expectedOrder.length &&
+                expectedOrder.every(
+                    (id, index) =>
+                        id === actualOrder[index]
                 );
 
-            const expectedIds =
-                movable.map(item => item.current.id);
-
-            const actualIds =
-                actual.map(role => role.id);
-
-            const orderVerified =
-                expectedIds.length === actualIds.length &&
-                expectedIds.every(
-                    (id, index) => id === actualIds[index]
-                );
-
-            const stillAboveBot = matched
-                .filter(item => {
-                    const role = freshRoles.get(
-                        item.current.id
-                    );
-
-                    return role &&
-                        role.position >=
-                        freshBot.roles.highest.position;
-                })
-                .map(item => item.original.name);
-
-            const report = [
-                '**MSRP Role Hierarchy Repair**',
+            const summary = [
+                '**MSRP Role Ordering Report**',
                 '',
-                `Existing roles matched: ${matched.length}/${original.length}`,
-                `Roles included in reorder: ${reordered}`,
-                `Roles unable to move: ${blocked.length}`,
-                `Original role order verified: ${
-                    orderVerified ? 'Yes' : 'No'
-                }`,
+                `Roles matched: ${matched.length}/${original.length}`,
+                `Roles moved: ${moved}`,
+                `Already in position: ${alreadyCorrect}`,
+                `Failed moves: ${failed}`,
+                `Correct relative order: ${verified ? 'YES' : 'NO'}`,
                 '',
-                orderingError
-                    ? `Ordering error: ${orderingError}`
-                    : 'Ordering request completed.',
-                '',
-                stillAboveBot.length
-                    ? `Roles still at/above bot:\n${
-                        stillAboveBot.slice(0, 10).join('\n')
-                    }`
-                    : 'No matched roles above the bot.',
+                permissionBlocked
+                    ? 'Discord rejected an individual role move with Missing Permissions. Processing stopped.'
+                    : 'Role ordering pass completed.',
                 '',
                 warnings.length
-                    ? `Missing/ambiguous roles:\n${
-                        warnings.slice(0, 10).join('\n')
-                    }`
+                    ? `Warnings:\n${warnings.slice(0, 8).join('\n')}`
                     : 'No role matching warnings.',
                 '',
-                'No roles, channels or messages were deleted.'
+                'Original server unchanged.'
             ].join('\n');
 
             console.log(
-                '[MSRP ROLE REPAIR REPORT]\n',
-                report
+                '[ROLE FIX REPORT]\n' + summary
             );
 
             await interaction.editReply(
-                report.slice(0, 1900)
+                summary.slice(0, 1900)
             );
 
         } catch (error) {
             console.error(
-                '[MSRP ROLE REPAIR ERROR]',
+                '[ROLE FIX FAILED]',
                 error
             );
 
-            await interaction.editReply(
-                `Role repair stopped: ${error.message}`
-            );
+            if (interaction.deferred) {
+                await interaction.editReply(
+                    `Role ordering stopped: ${error.message}`
+                );
+            } else {
+                await interaction.reply({
+                    content: `Role ordering stopped: ${error.message}`,
+                    flags: MessageFlags.Ephemeral
+                });
+            }
 
         } finally {
             running = false;
