@@ -9,349 +9,516 @@ const {
   Routes
 } = require('discord.js');
 
-// CONFIGURATION
+const SOURCE_ID = '1547522469122805891';
+const DESTINATION_ID = '1576074104279273542';
 const ALLOWED_USER_ID = '997445860893937667';
-const DESTINATION_SERVER_ID = '1576074104279273542';
 
-const REVIEW_CATEGORY_IDS = [
-  '1547544167452774450',
-  '1550837113979674694',
-  '1564924459335426109'
-];
-
-const TYPES = new Set([
+const SUPPORTED = new Set([
   ChannelType.GuildText,
   ChannelType.GuildVoice,
-  ChannelType.GuildCategory,
   ChannelType.GuildAnnouncement,
   ChannelType.GuildStageVoice,
   ChannelType.GuildForum,
   ChannelType.GuildMedia
-]);
+].filter(x => x !== undefined));
+
+let running = false;
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('cleanup-bot-messages')
-    .setDescription('Copy server structure into the new server (no deletion)'),
+    .setDescription(
+      'Resume copying roles, channels, settings and onboarding to the new server'
+    ),
 
   async execute(interaction) {
     if (
       !interaction.inGuild() ||
+      interaction.guildId !== SOURCE_ID ||
       interaction.user.id !== ALLOWED_USER_ID
     ) {
       return interaction.reply({
-        content: 'Not authorised.',
+        content: 'This command is not available here.',
         flags: MessageFlags.Ephemeral
       });
     }
+
+    if (running) {
+      return interaction.reply({
+        content: 'A copy is already running.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    running = true;
 
     await interaction.deferReply({
       flags: MessageFlags.Ephemeral
     });
 
-    const report = [];
+    const warnings = [];
 
-    const issue = (part, error) => {
-      const entry = `${part}: ${error?.message || error}`;
-      report.push(entry);
-      console.warn('[SERVER CLONE]', entry);
+    const warn = (name, error) => {
+      const msg = `${name}: ${error?.message || error}`;
+      warnings.push(msg);
+      console.warn('[CLONE RESUME]', msg);
     };
+
+    let createdChannels = 0;
+    let reusedChannels = 0;
+    let mappedRoles = 0;
 
     try {
       const source = await interaction.guild.fetch();
 
-const botMember = await interaction.guild.members.fetchMe();
-
-if (!botMember.permissions.has(
-  PermissionFlagsBits.Administrator
-)) {
-  throw new Error(
-    'The bot needs Administrator permissions.'
-  );
-}
-
-      if (source.id === DESTINATION_SERVER_ID) {
-        throw new Error(
-          'Source and destination must be different servers.'
-        );
-      }
-
-      const target = await interaction.client.guilds.fetch(
-        DESTINATION_SERVER_ID
+      const dest = await interaction.client.guilds.fetch(
+        DESTINATION_ID
       );
 
-      if (target.ownerId !== interaction.user.id) {
+      if (dest.id === source.id) {
         throw new Error(
-          'The authorised account must own the destination server.'
+          'Source and destination must be different.'
         );
       }
 
-      const sourceMember = await source.members.fetchMe();
-      const targetMember = await target.members.fetchMe();
-
-      if (
-        !sourceMember.permissions.has(PermissionFlagsBits.ViewChannel) ||
-        !targetMember.permissions.has(PermissionFlagsBits.Administrator)
-      ) {
-        throw new Error(
-          'Bot needs source channel access and Administrator in the destination.'
-        );
-      }
-
-      const [
-        sourceRoles,
-        sourceChannels,
-        destinationRoles,
-        destinationChannels
-      ] = await Promise.all([
-        source.roles.fetch(),
-        source.channels.fetch(),
-        target.roles.fetch(),
-        target.channels.fetch()
+      const [sourceBot, destBot] = await Promise.all([
+        source.members.fetchMe(),
+        dest.members.fetchMe()
       ]);
 
-      const existingRoles = [...destinationRoles.values()]
-        .filter(r => r.id !== target.id && !r.managed);
-
-      if (existingRoles.length || destinationChannels.size) {
+      if (
+        !sourceBot.permissions.has(
+          PermissionFlagsBits.Administrator
+        ) ||
+        !destBot.permissions.has(
+          PermissionFlagsBits.Administrator
+        )
+      ) {
         throw new Error(
-          'Destination must be empty. Remove default channels and custom roles first.'
+          'The bot needs Administrator in both servers.'
         );
       }
 
-      const roleMap = new Map([[source.id, target.id]]);
-      const channelMap = new Map();
+      const [sr, dr, sc, dc] = await Promise.all([
+        source.roles.fetch(),
+        dest.roles.fetch(),
+        source.channels.fetch(),
+        dest.channels.fetch()
+      ]);
 
-      let rolesCreated = 0;
-      let channelsCreated = 0;
-
-      // COPY ROLES
-      const eligibleRoles = [...sourceRoles.values()]
+      const srcRoles = [...sr.values()]
         .filter(r =>
+          r &&
           r.id !== source.id &&
-          !r.managed &&
-          r.position < sourceMember.roles.highest.position
+          !r.managed
         )
         .sort((a, b) => a.position - b.position);
 
-      const skippedRoles = [...sourceRoles.values()]
+      const destRoles = [...dr.values()]
         .filter(r =>
-          r.id !== source.id &&
-          (
-            r.managed ||
-            r.position >= sourceMember.roles.highest.position
-          )
+          r &&
+          r.id !== dest.id &&
+          !r.managed
         );
 
-      if (skippedRoles.length) {
-        report.push(
-          `${skippedRoles.length} managed or inaccessible roles skipped.`
-        );
-      }
+      const srcChannels = [...sc.values()]
+        .filter(Boolean);
 
-      try {
-        await target.roles.everyone.setPermissions(
-          source.roles.everyone.permissions
-        );
-      } catch (e) {
-        issue('@everyone permissions', e);
-      }
+      const destChannels = [...dc.values()]
+        .filter(Boolean);
 
-      for (const oldRole of eligibleRoles) {
-        try {
-          const created = await target.roles.create({
-            name: oldRole.name,
-            color: oldRole.color,
-            permissions: oldRole.permissions,
-            hoist: oldRole.hoist,
-            mentionable: oldRole.mentionable,
-            reason: 'Server structure copy'
+      // ========================================
+      // MAP EXISTING ROLES
+      // ========================================
+
+      // No new roles are created.
+      // Existing roles are matched by unique name.
+
+      const roleMap = new Map([
+        [source.id, dest.id]
+      ]);
+
+      const matched = [];
+
+      for (const old of srcRoles) {
+        const matches = destRoles.filter(
+          r => r.name === old.name
+        );
+
+        if (matches.length === 1) {
+          roleMap.set(old.id, matches[0].id);
+
+          matched.push({
+            old,
+            current: matches[0]
           });
 
-          roleMap.set(oldRole.id, created.id);
-          rolesCreated++;
-        } catch (e) {
-          issue(`Role ${oldRole.name}`, e);
+          mappedRoles++;
+        } else {
+          warn(
+            `Role ${old.name}`,
+            matches.length
+              ? 'ambiguous duplicate names'
+              : 'missing from destination'
+          );
         }
       }
 
+      // ========================================
+      // RESTORE ROLE ORDER
+      // ========================================
+
       try {
-        await target.roles.setPositions(
-          eligibleRoles
-            .filter(r => roleMap.has(r.id))
-            .map((r, index) => ({
-              role: roleMap.get(r.id),
-              position: index + 1
-            }))
+        const movable = matched.filter(
+          x =>
+            x.current.position <
+            destBot.roles.highest.position
         );
+
+        if (movable.length) {
+          await dest.roles.setPositions(
+            movable.map((x, i) => ({
+              role: x.current.id,
+              position: i + 1
+            }))
+          );
+        }
+
+        const unmovable =
+          matched.length - movable.length;
+
+        if (unmovable) {
+          warn(
+            'Role ordering',
+            `${unmovable} roles are above or equal to the bot role and cannot be moved`
+          );
+        }
       } catch (e) {
-        issue('Role hierarchy', e);
+        warn('Role ordering', e);
       }
 
+      // ========================================
       // MAP CHANNEL PERMISSIONS
-      function overwrites(old) {
-        return [...old.permissionOverwrites.cache.values()]
-          .flatMap(x => {
-            const mapped = x.id === source.id
-              ? target.id
-              : roleMap.get(x.id);
+      // ========================================
 
-            return mapped
-              ? [{
-                  id: mapped,
-                  allow: x.allow.bitfield,
-                  deny: x.deny.bitfield
-                }]
-              : [];
-          });
+      function overwrites(channel) {
+        return [
+          ...channel.permissionOverwrites.cache.values()
+        ].flatMap(ow => {
+          const newId =
+            ow.id === source.id
+              ? dest.id
+              : roleMap.get(ow.id);
+
+          return newId
+            ? [{
+                id: newId,
+                allow: ow.allow.bitfield,
+                deny: ow.deny.bitfield
+              }]
+            : [];
+        });
       }
 
-      // COPY CATEGORIES AND CHANNELS
-const categories = [...sourceChannels.values()].filter(Boolean)
-    .filter(Boolean)
-        .filter(c => c.type === ChannelType.GuildCategory)
-        .sort((a, b) => a.rawPosition - b.rawPosition);
+      // ========================================
+      // COPY OR REUSE CHANNELS
+      // ========================================
 
-const regular = [...sourceChannels.values()].filter(Boolean)
-    .filter(Boolean)
-        .filter(c =>
-          TYPES.has(c.type) &&
-          c.type !== ChannelType.GuildCategory
+      const channelMap = new Map();
+      const planned = new Map();
+
+      const ordered = [
+        ...srcChannels.filter(
+          c => c.type === ChannelType.GuildCategory
+        ),
+        ...srcChannels.filter(
+          c => SUPPORTED.has(c.type)
         )
-        .sort((a, b) => a.rawPosition - b.rawPosition);
+      ];
 
-      for (const old of [...categories, ...regular]) {
+      ordered.sort((a, b) => {
+        const ca =
+          a.type === ChannelType.GuildCategory
+            ? 0
+            : 1;
+
+        const cb =
+          b.type === ChannelType.GuildCategory
+            ? 0
+            : 1;
+
+        return ca - cb ||
+          a.rawPosition - b.rawPosition;
+      });
+
+      for (const old of ordered) {
+        let parent = null;
+
+        if (old.parentId) {
+          parent = channelMap.get(old.parentId);
+
+          if (!parent) {
+            warn(
+              `Channel ${old.name}`,
+              'source category not mapped'
+            );
+            continue;
+          }
+        }
+
         try {
-          const options = {
-            name: old.name,
-            type: old.type,
-            permissionOverwrites: overwrites(old),
-            reason: 'Server structure copy'
-          };
+          // Match by channel type, name and category.
 
-          if (old.parentId) {
-            if (!channelMap.has(old.parentId)) {
-              issue(
-                `Channel ${old.name}`,
-                'Parent category was not copied'
-              );
-              continue;
-            }
+          const matches = destChannels.filter(
+            c =>
+              c.type === old.type &&
+              c.name === old.name &&
+              (c.parentId || null) ===
+                (parent || null) &&
+              !planned.has(c.id)
+          );
 
-            options.parent = channelMap.get(old.parentId);
-          }
+          let current;
 
-          if ('topic' in old && old.topic != null) {
-            options.topic = old.topic;
-          }
+          if (matches.length === 1) {
+            current = matches[0];
+            reusedChannels++;
 
-          if ('nsfw' in old) {
-            options.nsfw = old.nsfw;
-          }
-
-          if ('rateLimitPerUser' in old) {
-            options.rateLimitPerUser = old.rateLimitPerUser;
-          }
-
-          if (
-            'defaultAutoArchiveDuration' in old &&
-            old.defaultAutoArchiveDuration
-          ) {
-            options.defaultAutoArchiveDuration =
-              old.defaultAutoArchiveDuration;
-          }
-
-          if (
-            old.type === ChannelType.GuildVoice ||
-            old.type === ChannelType.GuildStageVoice
-          ) {
-            options.bitrate = Math.min(
-              old.bitrate || 64000,
-              target.maximumBitrate || 96000
+          } else if (matches.length > 1) {
+            warn(
+              `Channel ${old.name}`,
+              'multiple matching channels exist; skipped'
             );
 
-            if ('userLimit' in old) {
-              options.userLimit = old.userLimit;
-            }
+            continue;
 
-            if (old.rtcRegion) {
-              options.rtcRegion = old.rtcRegion;
-            }
-          }
+          } else {
+            const options = {
+              name: old.name,
+              type: old.type,
+              permissionOverwrites:
+                overwrites(old),
+              reason:
+                'Resume server structure duplication'
+            };
 
-          if (
-            old.type === ChannelType.GuildForum ||
-            old.type === ChannelType.GuildMedia
-          ) {
-            options.availableTags = [
-              ...(old.availableTags || [])
-            ].map(tag => ({
-              name: tag.name,
-              moderated: tag.moderated,
-              emoji: tag.emoji || undefined
-            }));
-
-            if (old.defaultSortOrder != null) {
-              options.defaultSortOrder = old.defaultSortOrder;
+            if (parent) {
+              options.parent = parent;
             }
 
             if (
-              old.type === ChannelType.GuildForum &&
-              old.defaultForumLayout != null
+              'topic' in old &&
+              old.topic != null
             ) {
-              options.defaultForumLayout =
-                old.defaultForumLayout;
+              options.topic = old.topic;
             }
+
+            if ('nsfw' in old) {
+              options.nsfw = old.nsfw;
+            }
+
+            if ('rateLimitPerUser' in old) {
+              options.rateLimitPerUser =
+                old.rateLimitPerUser;
+            }
+
+            if (
+              'defaultAutoArchiveDuration' in old &&
+              old.defaultAutoArchiveDuration
+            ) {
+              options.defaultAutoArchiveDuration =
+                old.defaultAutoArchiveDuration;
+            }
+
+            if (
+              old.type === ChannelType.GuildVoice ||
+              old.type === ChannelType.GuildStageVoice
+            ) {
+              options.bitrate = Math.min(
+                old.bitrate || 64000,
+                dest.maximumBitrate || 96000
+              );
+
+              if ('userLimit' in old) {
+                options.userLimit =
+                  old.userLimit;
+              }
+            }
+
+            if (
+              old.type === ChannelType.GuildForum ||
+              old.type === ChannelType.GuildMedia
+            ) {
+              options.availableTags =
+                (old.availableTags || []).map(
+                  t => ({
+                    name: t.name,
+                    moderated: t.moderated,
+                    ...(
+                      t.emoji?.name &&
+                      !t.emoji?.id
+                        ? {
+                            emoji: {
+                              name: t.emoji.name
+                            }
+                          }
+                        : {}
+                    )
+                  })
+                );
+            }
+
+            current =
+              await dest.channels.create(options);
+
+            destChannels.push(current);
+            createdChannels++;
           }
 
-          const created = await target.channels.create(options);
+          channelMap.set(old.id, current.id);
 
-          channelMap.set(old.id, created.id);
-          channelsCreated++;
+          planned.set(current.id, old.id);
+
+          // Apply permissions to both new
+          // and previously existing channels.
+
+          try {
+            await current.permissionOverwrites.set(
+              overwrites(old),
+              'Match source channel permissions'
+            );
+          } catch (e) {
+            warn(
+              `Permissions ${old.name}`,
+              e
+            );
+          }
 
         } catch (e) {
-          issue(`Channel ${old.name}`, e);
+          warn(`Channel ${old.name}`, e);
         }
       }
 
-      // RESTORE CHANNEL ORDER
+      // ========================================
+      // RESTORE CATEGORY ORDER
+      // ========================================
+
       try {
-        const positions = [...sourceChannels.values()].filter(Boolean)
-          .filter(c => channelMap.has(c.id))
-          .map(c => ({
+        const catPositions = srcChannels
+          .filter(c =>
+            c.type === ChannelType.GuildCategory &&
+            channelMap.has(c.id)
+          )
+          .sort(
+            (a, b) =>
+              a.rawPosition - b.rawPosition
+          )
+          .map((c, i) => ({
             channel: channelMap.get(c.id),
-            position: c.rawPosition
+            position: i
           }));
 
-        await target.channels.setPositions(positions);
+        if (catPositions.length) {
+          await dest.channels.setPositions(
+            catPositions
+          );
+        }
       } catch (e) {
-        issue('Channel ordering', e);
+        warn('Category order', e);
       }
 
-      const mappedChannel = id =>
-        id ? (channelMap.get(id) || null) : null;
+      // ========================================
+      // RESTORE CHANNEL ORDER
+      // ========================================
 
+      const parents = new Set(
+        srcChannels.map(
+          c => c.parentId || 'ROOT'
+        )
+      );
+
+      for (const sourceParent of parents) {
+        const siblings = srcChannels
+          .filter(c =>
+            c.type !== ChannelType.GuildCategory &&
+            (c.parentId || 'ROOT') ===
+              sourceParent &&
+            channelMap.has(c.id)
+          )
+          .sort(
+            (a, b) =>
+              a.rawPosition - b.rawPosition
+          );
+
+        if (!siblings.length) {
+          continue;
+        }
+
+        try {
+          await dest.channels.setPositions(
+            siblings.map((c, i) => ({
+              channel: channelMap.get(c.id),
+              position: i
+            }))
+          );
+
+        } catch (e) {
+          warn(
+            `Channel order ${sourceParent}`,
+            e
+          );
+        }
+      }
+
+      // ========================================
+      // COPY @EVERYONE PERMISSIONS
+      // ========================================
+
+      try {
+        await dest.roles.everyone.setPermissions(
+          source.roles.everyone.permissions
+        );
+      } catch (e) {
+        warn('@everyone permissions', e);
+      }
+
+      const mapped = id =>
+        id
+          ? (channelMap.get(id) || null)
+          : null;
+
+      // ========================================
       // COPY GENERAL SERVER SETTINGS
+      // ========================================
+
       const settings = {
         name: source.name,
-        verificationLevel: source.verificationLevel,
+        verificationLevel:
+          source.verificationLevel,
         defaultMessageNotifications:
           source.defaultMessageNotifications,
-        explicitContentFilter: source.explicitContentFilter,
+        explicitContentFilter:
+          source.explicitContentFilter,
         afkTimeout: source.afkTimeout,
         preferredLocale: source.preferredLocale,
-        systemChannelFlags: source.systemChannelFlags,
-        systemChannel: mappedChannel(source.systemChannelId),
-        afkChannel: mappedChannel(source.afkChannelId)
+        systemChannelFlags:
+          source.systemChannelFlags,
+        systemChannel:
+          mapped(source.systemChannelId),
+        afkChannel:
+          mapped(source.afkChannelId)
       };
 
       try {
-        await target.edit(settings);
+        await dest.edit(settings);
       } catch (e) {
-        issue('General server settings', e);
+        warn('General server settings', e);
       }
 
+      // ========================================
       // COPY SERVER ICON
+      // ========================================
+
       try {
         const icon = source.iconURL({
           extension: 'png',
@@ -359,13 +526,16 @@ const regular = [...sourceChannels.values()].filter(Boolean)
         });
 
         if (icon) {
-          await target.setIcon(icon);
+          await dest.setIcon(icon);
         }
       } catch (e) {
-        issue('Server icon', e);
+        warn('Server icon', e);
       }
 
+      // ========================================
       // COPY SERVER BANNER
+      // ========================================
+
       try {
         const banner = source.bannerURL({
           extension: 'png',
@@ -373,213 +543,252 @@ const regular = [...sourceChannels.values()].filter(Boolean)
         });
 
         if (banner) {
-          await target.setBanner(banner);
+          await dest.setBanner(banner);
         }
       } catch (e) {
-        issue('Server banner', e);
+        warn('Server banner', e);
       }
 
-      // COPY COMMUNITY SETTINGS
-      if (source.features.includes('COMMUNITY')) {
-        const rules = mappedChannel(source.rulesChannelId);
-        const updates = mappedChannel(
+      // ========================================
+      // COMMUNITY CONFIGURATION
+      // ========================================
+
+      if (
+        source.features.includes('COMMUNITY')
+      ) {
+        const rules = mapped(
+          source.rulesChannelId
+        );
+
+        const updates = mapped(
           source.publicUpdatesChannelId
         );
 
         if (rules && updates) {
           try {
-            await target.edit({
+            await dest.edit({
               features: [
                 ...new Set([
-                  ...target.features,
+                  ...dest.features,
                   'COMMUNITY'
                 ])
               ],
               rulesChannel: rules,
               publicUpdatesChannel: updates,
               verificationLevel: Math.max(
-                1,
-                source.verificationLevel
+                source.verificationLevel,
+                1
               ),
-              explicitContentFilter: Math.max(
-                2,
-                source.explicitContentFilter
-              )
+              explicitContentFilter: 2
             });
+
           } catch (e) {
-            issue('Community configuration', e);
+            warn(
+              'Community settings (may require manual setup)',
+              e
+            );
           }
         } else {
-          report.push(
-            'Community setup skipped: rules or updates channel missing.'
+          warn(
+            'Community settings',
+            'rules or updates channel not mapped'
           );
         }
       }
 
-      // COPY SERVER DESCRIPTION
-      if (source.description) {
-        try {
-          await target.edit({
+      // ========================================
+      // SERVER DESCRIPTION
+      // ========================================
+
+      try {
+        if (source.description) {
+          await dest.edit({
             description: source.description
           });
-        } catch (e) {
-          issue('Community description', e);
         }
+      } catch (e) {
+        warn('Description', e);
       }
 
+      // ========================================
       // COPY WELCOME SCREEN
+      // ========================================
+
       try {
-        const welcome = await source.fetchWelcomeScreen();
+        const welcome =
+          await source.fetchWelcomeScreen();
 
-        if (welcome) {
-          const welcomeChannels = welcome.welcomeChannels
+        const channels =
+          (welcome?.welcomeChannels || [])
             .flatMap(c => {
-              const mapped = mappedChannel(c.channelId);
+              const id = mapped(c.channelId);
 
-              return mapped
+              return id
                 ? [{
-                    channel: mapped,
+                    channel: id,
                     description: c.description,
-                    emoji: c.emoji || undefined
+                    ...(
+                      c.emoji
+                        ? { emoji: c.emoji }
+                        : {}
+                    )
                   }]
                 : [];
             });
 
-          await target.editWelcomeScreen({
-            description: welcome.description || '',
-            welcomeChannels,
-            enabled: source.features.includes(
-              'WELCOME_SCREEN_ENABLED'
-            )
+        if (welcome) {
+          await dest.editWelcomeScreen({
+            description:
+              welcome.description || '',
+            welcomeChannels: channels,
+            enabled:
+              source.features.includes(
+                'WELCOME_SCREEN_ENABLED'
+              )
           });
         }
+
       } catch (e) {
-        issue('Welcome screen', e);
+        warn('Welcome screen', e);
       }
 
+      // ========================================
       // COPY ONBOARDING
+      // ========================================
+
       try {
-        const oldOnboarding =
+        const onboard =
           await interaction.client.rest.get(
             Routes.guildOnboarding(source.id)
           );
 
-        const prompts = (oldOnboarding.prompts || [])
-          .map(prompt => ({
-            type: prompt.type,
-            title: prompt.title,
-            single_select: prompt.single_select,
-            required: prompt.required,
-            in_onboarding: prompt.in_onboarding,
-            options: (prompt.options || []).map(option => {
-              const emoji = option.emoji || {};
+        const prompts =
+          (onboard.prompts || []).map(
+            p => ({
+              type: p.type,
+              title: p.title,
+              single_select:
+                p.single_select,
+              required: p.required,
+              in_onboarding:
+                p.in_onboarding,
 
-              const obj = {
-                title: option.title,
-                description: option.description,
-                role_ids: (option.role_ids || [])
-                  .map(id => roleMap.get(id))
-                  .filter(Boolean),
-                channel_ids: (option.channel_ids || [])
-                  .map(id => channelMap.get(id))
-                  .filter(Boolean)
-              };
+              options:
+                (p.options || []).map(
+                  o => ({
+                    title: o.title,
+                    description:
+                      o.description || '',
 
-              if (emoji.name && !emoji.id) {
-                obj.emoji_name = emoji.name;
-              }
+                    role_ids:
+                      (o.role_ids || [])
+                        .map(
+                          id => roleMap.get(id)
+                        )
+                        .filter(Boolean),
 
-              return obj;
+                    channel_ids:
+                      (o.channel_ids || [])
+                        .map(
+                          id => channelMap.get(id)
+                        )
+                        .filter(Boolean),
+
+                    ...(
+                      o.emoji?.name &&
+                      !o.emoji?.id
+                        ? {
+                            emoji_name:
+                              o.emoji.name
+                          }
+                        : {}
+                    )
+                  })
+                )
             })
-          }));
+          );
 
-        const defaultChannels =
-          (oldOnboarding.default_channel_ids || [])
-            .map(id => channelMap.get(id))
+        const default_channel_ids =
+          (onboard.default_channel_ids || [])
+            .map(
+              id => channelMap.get(id)
+            )
             .filter(Boolean);
 
         await interaction.client.rest.put(
-          Routes.guildOnboarding(target.id),
+          Routes.guildOnboarding(dest.id),
           {
             body: {
               prompts,
-              default_channel_ids: defaultChannels,
-              mode: oldOnboarding.mode,
+              default_channel_ids,
+              mode: onboard.mode,
               enabled: Boolean(
-                oldOnboarding.enabled &&
-                target.features.includes('COMMUNITY')
+                onboard.enabled &&
+                dest.features.includes(
+                  'COMMUNITY'
+                )
               )
             }
           }
         );
+
       } catch (e) {
-        issue('Onboarding', e);
+        warn(
+          'Onboarding (may require Community setup)',
+          e
+        );
       }
 
-      // VERIFY THE COPY
-      const [verifiedRoles, verifiedChannels] =
-        await Promise.all([
-          target.roles.fetch(),
-          target.channels.fetch()
-        ]);
+      // ========================================
+      // COMPLETION REPORT
+      // ========================================
 
-      const roleVerifiedCount =
-        [...roleMap.values()].filter(id =>
-          id !== target.id &&
-          verifiedRoles.has(id)
-        ).length;
-
-      const channelVerifiedCount =
-        [...channelMap.values()].filter(id =>
-          verifiedChannels.has(id)
-        ).length;
-
-      // REVIEW ORIGINAL CATEGORIES
-      const review = [...sourceChannels.values()].filter(Boolean)
-        .filter(c =>
-          REVIEW_CATEGORY_IDS.includes(c.id) ||
-          REVIEW_CATEGORY_IDS.includes(c.parentId)
-        );
-
-      console.log('[CLONE REPORT]', {
-        source: source.id,
-        destination: target.id,
-        rolesCreated,
-        rolesVerified: roleVerifiedCount,
-        channelsCreated,
-        channelsVerified: channelVerifiedCount,
-        reviewChannels: review.map(c => ({
-          name: c.name,
-          id: c.id
-        })),
-        issues: report
-      });
-
-      const summary = [
-        '**Server structure copy finished**',
-        `Destination: ${target.name}`,
-        `Roles: ${roleVerifiedCount}/${rolesCreated} verified`,
-        `Channels/categories: ${channelVerifiedCount}/${channelsCreated} verified`,
-        `Original channels flagged for review: ${review.length}`,
-        `Warnings: ${report.length}`,
-        '',
-        'Original messages and channels were **not deleted**.',
-        'Review onboarding and permissions before inviting members.',
-        report.length
-          ? 'Warnings:\n' + report.slice(0, 5).join('\n')
-          : 'No API warnings reported.'
-      ].join('\n');
+      console.log(
+        '[CLONE RESUME REPORT]',
+        {
+          source: SOURCE_ID,
+          destination: DESTINATION_ID,
+          mappedRoles,
+          createdChannels,
+          reusedChannels,
+          warnings
+        }
+      );
 
       await interaction.editReply(
-        summary.slice(0, 1900)
+        [
+          '**Server copy / resume finished**',
+
+          `Existing roles mapped: ${mappedRoles}/${srcRoles.length}`,
+
+          `New channels/categories created: ${createdChannels}`,
+
+          `Existing channels/categories reused: ${reusedChannels}`,
+
+          `Warnings: ${warnings.length}`,
+
+          'No original messages, channels, roles or scripts were deleted.',
+
+          warnings.length
+            ? `First warnings:\n${warnings.slice(0, 5).join('\n')}`
+            : 'Check the new server for correct access and onboarding.'
+        ]
+          .join('\n')
+          .slice(0, 1900)
       );
 
     } catch (e) {
-      console.error('[CLONE FAILED]', e);
+      console.error(
+        '[CLONE RESUME FAILED]',
+        e
+      );
 
       await interaction.editReply(
         `Copy stopped: ${e.message}\nOriginal server unchanged.`
       );
+
+    } finally {
+      running = false;
     }
   }
 };
