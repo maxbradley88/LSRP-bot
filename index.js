@@ -105,6 +105,7 @@ const staffDashboard = require('./staffDashboard/staffDashboard');
 const resignationSystem = require('./resignations/resignationSystem');
 const trainingSystem = require('./training/trainingSystem');
 const formReviewSystem = require('./applications/formReviewSystem');
+const cleanupBotMessages = require('./cleanup-bot-messages');
 
 
 const client = new Client({
@@ -1402,8 +1403,9 @@ client.once(
     reviewSystem.command.toJSON(),
     ...staffDashboard.commands.filter(c => c.name !== 'send-staff-dashboard').map(command => command.toJSON()),
     resignationSystem.command.toJSON(),
-    trainingSystem.hostCommand.toJSON(),
-    formReviewSystem.formManageCommand.toJSON()
+trainingSystem.hostCommand.toJSON(),
+formReviewSystem.formManageCommand.toJSON(),
+cleanupBotMessages.data.toJSON()
 ] }
                 );
                 console.log('[STARTUP] Guild slash commands registered once. Remove MSRP_REGISTER_COMMANDS=1 now.');
@@ -1583,7 +1585,14 @@ if (
         // Central command logging: every slash command is recorded, including
         // commands that are later denied by role permissions.
         void logSlashCommand(interaction);
+// ==========================================
+// BOT MESSAGE CLEANUP PREVIEW
+// ==========================================
 
+if (interaction.commandName === 'cleanup-bot-messages') {
+    await cleanupBotMessages.execute(interaction);
+    return;
+}
         const hasCommandPermission =
         await checkCommandPermission(
             interaction
