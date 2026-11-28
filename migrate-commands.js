@@ -12,10 +12,6 @@ const { REST, Routes } = require('discord.js');
 const OLD_SERVER = '1547522469122805891';
 const NEW_SERVER = '1576074104279273542';
 
-const EXCLUDED_COMMANDS = [
-    'cleanup-bot-messages'
-];
-
 // ==========================================
 // MIGRATION
 // ==========================================
