@@ -144,12 +144,28 @@ module.exports = {
                 ...movable.map(item => item.current)
             ];
 
-            const rolePositions = desiredOrder.map(
-                (role, index) => ({
-                    role: role.id,
-                    position: index + 1
-                })
-            );
+        const rolePositions = desiredOrder.map(
+    (role, index) => ({
+        role: role.id,
+        position: index + 1
+    })
+);
+
+console.log('[ROLE ORDER DIAGNOSTICS]', {
+    botHighestRole: bot.roles.highest.name,
+    botHighestPosition: botPosition,
+    rolesToMove: rolePositions.length,
+    highestRequestedPosition:
+        rolePositions.length
+            ? Math.max(...rolePositions.map(r => r.position))
+            : 0,
+    rolesAboveBot: existing
+        .filter(r => r.position >= botPosition)
+        .map(r => ({
+            name: r.name,
+            position: r.position
+        }))
+});
 
             let reordered = 0;
             let orderingError = null;
