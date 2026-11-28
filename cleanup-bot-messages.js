@@ -60,13 +60,15 @@ module.exports = {
     try {
       const source = await interaction.guild.fetch();
 
-      if (!interaction.memberPermissions?.has(
-        PermissionFlagsBits.ManageGuild
-      )) {
-        throw new Error(
-          'Manage Server permission is required in the source server.'
-        );
-      }
+const botMember = await interaction.guild.members.fetchMe();
+
+if (!botMember.permissions.has(
+  PermissionFlagsBits.Administrator
+)) {
+  throw new Error(
+    'The bot needs Administrator permissions.'
+  );
+}
 
       if (source.id === DESTINATION_SERVER_ID) {
         throw new Error(
