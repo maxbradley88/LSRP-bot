@@ -137,7 +137,7 @@ async function createEmoji(guild, icon) {
         attachment: image,
         name: icon.name,
         reason:
-            'MSRP session dashboard icon'
+            'LSRP session dashboard icon'
     });
 }
 
@@ -150,6 +150,7 @@ const iconRuntime = globalThis[ICON_RUNTIME_KEY] || (globalThis[ICON_RUNTIME_KEY
 });
 
 async function ensureSessionIcons(guild) {
+    if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return {sessionTimes:null,status:null,players:null,staff:null,queue:null,join:null,vote:null,tick:null,logo:null};
     if (!guild) {
         return {
             sessionTimes: null,

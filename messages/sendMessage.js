@@ -1,4 +1,4 @@
-const ALLOWED_ROLE_ID = '1547525713853288448';
+const ALLOWED_ROLE_ID = '1576081558383886480';
 const PREFIX = 'm!send';
 const { logMessageCommand } = require('../utils/commandLogger');
 

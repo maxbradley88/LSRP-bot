@@ -1,5 +1,5 @@
 'use strict';
-// MSRP Media Project Manager v2. Existing prototype data is left untouched.
+// LSRP Media Project Manager v2. Existing prototype data is left untouched.
 const fs=require('node:fs');
 const path=require('node:path');
 const {
@@ -8,9 +8,9 @@ const {
  ButtonBuilder,ButtonStyle,ModalBuilder,LabelBuilder,TextInputBuilder,
  TextInputStyle,StringSelectMenuBuilder,UserSelectMenuBuilder,FileUploadBuilder
 }=require('discord.js');
-const PROJECT_CHANNEL='1564222211802398740';
-const APPROVAL_CHANNEL='1564222450147790930';
-const ROLES={head:'1550808851538780160',senior:'1564210385903419503',member:'1558399994267176991',trial:'1550809222520770613',founder:'1547525713853288448'};
+const PROJECT_CHANNEL='1576083802822807706';
+const APPROVAL_CHANNEL='1576083807667364000';
+const ROLES={head:'1576081496597598378',senior:'1576081494835724298',member:'1576081492705022086',trial:'1576081492050706532',founder:'1576081558383886480'};
 const TYPES=['Video Script','Video Editing','Video (Final Submission)','Image (Logo/Banner)','Image (In-Game Media)','Other'];
 const FILE=path.join(__dirname,'mediaProjects.runtime.json');
 const BANNER=path.join(__dirname,'..','images','ticket-dashboard.png');

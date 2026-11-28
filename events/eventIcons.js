@@ -30,6 +30,7 @@ function whiteSvg(exportName) {
 }
 
 async function ensureEventIcons(guild) {
+    if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return getEventIcons(guild);
     const result = {};
 
     for (const [key, spec] of Object.entries(ICONS)) {
@@ -45,7 +46,7 @@ async function ensureEventIcons(guild) {
                 emoji = await guild.emojis.create({
                     attachment: png,
                     name: spec.name,
-                    reason: 'MSRP event system icon'
+                    reason: 'LSRP event system icon'
                 });
                 console.log(`[EVENTS] Created icon ${spec.name}`);
             } catch (error) {

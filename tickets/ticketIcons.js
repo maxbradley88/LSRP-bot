@@ -44,6 +44,7 @@ function createLucideSvg(icon) {
 }
 
 async function setupTicketIcons(guild) {
+    if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return {};
     const emojiMap = {};
 
     for (const [ticketType, iconConfig] of Object.entries(icons)) {

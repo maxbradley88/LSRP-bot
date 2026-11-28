@@ -90,7 +90,7 @@ function uniqueIds(values) {
     return [...new Set((values || []).map(String).filter(Boolean))];
 }
 
-const ROLE_BINDING_ACCESS_ROLE_ID = '1556177802267590686';
+const ROLE_BINDING_ACCESS_ROLE_ID = '1576081559998431375';
 
 function canManage(interaction) {
     const roles = interaction.member?.roles;
@@ -859,7 +859,7 @@ async function syncNickname(member, config) {
     }
 
     try {
-        await member.setNickname(newName, 'MSRP automatic naming rule');
+        await member.setNickname(newName, 'LSRP automatic naming rule');
         return { status: 'changed', name: newName };
     } catch (error) {
         return { status: 'failed', reason: error.message };
@@ -895,11 +895,11 @@ async function syncMemberInternal(member, options = {}) {
 
             try {
                 if (add.length) {
-                    await member.roles.add(add, 'MSRP automatic role binding');
+                    await member.roles.add(add, 'LSRP automatic role binding');
                     rolesChanged = true;
                 }
                 if (remove.length) {
-                    await member.roles.remove(remove, 'MSRP automatic role binding removed');
+                    await member.roles.remove(remove, 'LSRP automatic role binding removed');
                     rolesChanged = true;
                 }
             } catch (error) {
@@ -1444,9 +1444,9 @@ async function handleGuildRoleDelete(role, client) {
 
 async function refreshForBulk(guild) {
     const config = loadConfig();
-    const channelId = config.dashboard?.channelId || process.env.MSRP_ROLE_DASHBOARD_CHANNEL_ID;
+    const channelId = config.dashboard?.channelId || process.env.LSRP_ROLE_DASHBOARD_CHANNEL_ID;
     if (!channelId) {
-        return {action:'skipped',reason:'No saved Role Binding Dashboard channel; set MSRP_ROLE_DASHBOARD_CHANNEL_ID once to initialise.'};
+        return {action:'skipped',reason:'No saved Role Binding Dashboard channel; set LSRP_ROLE_DASHBOARD_CHANNEL_ID once to initialise.'};
     }
     const channel = await guild.channels.fetch(channelId);
     if (!channel || typeof channel.send !== 'function') throw Error('Role Binding Dashboard channel unavailable.');

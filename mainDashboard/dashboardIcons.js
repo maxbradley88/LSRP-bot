@@ -21,6 +21,7 @@ function whiteSvg(exportName) {
 }
 
 async function ensureDashboardIcons(guild) {
+    if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return getDashboardIcons(guild);
     const result = {};
 
     for (const [key, spec] of Object.entries(ICONS)) {
@@ -35,7 +36,7 @@ async function ensureDashboardIcons(guild) {
             emoji = await guild.emojis.create({
                 attachment: png,
                 name: spec.name,
-                reason: 'MSRP main dashboard icon'
+                reason: 'LSRP main dashboard icon'
             });
 
             console.log(`[MAIN DASHBOARD] Created icon ${spec.name}`);

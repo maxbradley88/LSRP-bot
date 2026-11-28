@@ -150,7 +150,7 @@ trainingSystem.registerAnnouncements(client);
 
 const activeClaimChannels = new Set();
 
-const CLOSE_LOG_CHANNEL_ID = '1556842177743556718';
+const CLOSE_LOG_CHANNEL_ID = '1576083948210094120';
 const optimisticClaimStates = new Map();
 const optimisticDepartmentStates = new Map();
 const optimisticChannelNames = new Map();
@@ -256,7 +256,7 @@ function getRulesDeclineMessage() {
         'Failure to comply with any of the above rules may result in your **ticket being voided and the situation being referred for further investigation.**\n\n' +
         'By selecting **Yes** when creating a ticket, you confirm that you have read, understood, and agree to follow the rules of our Support System.\n\n' +
         '---\n\n' +
-        '## MSRP Foundership Team'
+        '## LSRP Foundership Team'
     );
 
 }
@@ -1369,7 +1369,7 @@ client.once(
 
         console.log(
 
-            'MSRP Bot is online.'
+            'LSRP Bot is online.'
 
         );
 
@@ -1379,7 +1379,7 @@ client.once(
         // SAFE START: background polling and command registration are opt-in.
         // Discord commands already registered in this guild work without re-PUTing
         // the complete command list on every deploy/reconnect.
-        if (process.env.MSRP_REGISTER_COMMANDS === '1') {
+        if (process.env.LSRP_REGISTER_COMMANDS === '1') {
             const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
             try {
                 await rest.put(
@@ -1402,11 +1402,13 @@ client.once(
     reviewSystem.command.toJSON(),
     ...staffDashboard.commands.filter(c => c.name !== 'send-staff-dashboard').map(command => command.toJSON()),
     resignationSystem.command.toJSON(),
+trainingSystem.command.toJSON(),
+trainingSystem.resultDashboardCommand.toJSON(),
 trainingSystem.hostCommand.toJSON(),
 formReviewSystem.formManageCommand.toJSON(),
 ] }
                 );
-                console.log('[STARTUP] Guild slash commands registered once. Remove MSRP_REGISTER_COMMANDS=1 now.');
+                console.log('[STARTUP] Guild slash commands registered once. Remove LSRP_REGISTER_COMMANDS=1 now.');
             } catch (error) {
                 console.error('[STARTUP] Command registration failed:', error?.message || error);
             }
@@ -1438,7 +1440,7 @@ formReviewSystem.formManageCommand.toJSON(),
         // The giveaway timer checks local timestamps only; it performs no API polling.
         giveawaySystem.start(client);
 
-        if (process.env.MSRP_BACKGROUND_TASKS === '1') {
+        if (process.env.LSRP_BACKGROUND_TASKS === '1') {
             console.log('[STARTUP] Background tasks enabled.');
             startDashboardAutoRefresh(client);
             startSessionLockdownWatcher();
@@ -1448,7 +1450,7 @@ formReviewSystem.formManageCommand.toJSON(),
             console.warn('[SAFE START] Other background polling DISABLED (lockdown, event monitor, scheduled shutdown).');
             // Only the session dashboard refresh runs: 1 ER:LC check per 60s
             // and a single Discord dashboard edit when values change.
-            if (process.env.MSRP_SESSION_DASHBOARD_REFRESH !== '0') {
+            if (process.env.LSRP_SESSION_DASHBOARD_REFRESH !== '0') {
                 startDashboardAutoRefresh(client);
                 console.log('[SAFE START] Session dashboard refresh ENABLED (minimum 60 seconds).');
             }
@@ -1498,7 +1500,7 @@ client.on(
 // not during interactionCreate; otherwise ordinary commands can prevent them
 // from registering and startup recovery becomes the only application importer.
 client.on('messageCreate', message => {
-    if (message.webhookId && message.webhookId === process.env.MSRP_FORMS_WEBHOOK_ID) {
+    if (message.webhookId && message.webhookId === process.env.LSRP_FORMS_WEBHOOK_ID) {
         console.log('[APPLICATIONS] Live webhook event received:', message.id);
     }
     void formReviewSystem.handleIncoming(message).catch(error => {
@@ -2238,7 +2240,7 @@ if (
                         });
 
                         const auditReason = (
-                            `MSRP ticket closed by ${interaction.user.username} ` +
+                            `LSRP ticket closed by ${interaction.user.username} ` +
                             `(${interaction.user.id}): ${reason}`
                         ).slice(0, 512);
 
@@ -2757,7 +2759,7 @@ if (
                 // Handle information clicks from older already-posted dashboards.
                 if (interaction.customId === 'ticket_information') {
                     await interaction.reply({
-                        content: '<#1547544258276364338>',
+                        content: `<#${process.env.LSRP_TICKET_INFORMATION_CHANNEL_ID || '1576083688997789877'}>`,
                         flags: MessageFlags.Ephemeral
                     });
                     return;

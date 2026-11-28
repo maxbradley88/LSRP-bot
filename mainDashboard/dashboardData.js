@@ -13,7 +13,7 @@ const DEFAULTS = {
         {
             id: 'session-ping',
             name: 'Session Ping',
-            roleId: '1557196999793840220'
+            roleId: null
         }
     ],
     partnershipConditions: {

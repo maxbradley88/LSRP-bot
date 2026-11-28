@@ -15,7 +15,7 @@ const {
   MessageFlags
 } = require('discord.js');
 
-const LOG_CHANNEL_ID = '1548592005595267072';
+const LOG_CHANNEL_ID = '1576083840928055376';
 const BANNER = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER = path.join(__dirname, '..', 'images', 'image.png');
 const inProgress = new Set();
@@ -58,6 +58,7 @@ function existingEmoji(guild, names) {
 
 // Small custom emoji beside the heading, matching the infraction icon's style.
 async function getPromotionEmoji(guild) {
+  if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return '';
   const fallback = () => existingEmoji(guild, ['msrp_event_staff', 'msrp_information_v2', 'msrp_information']);
   if (!guild?.emojis) return fallback();
 
@@ -78,7 +79,7 @@ async function getPromotionEmoji(guild) {
       emoji = await guild.emojis.create({
         attachment: png,
         name,
-        reason: 'MSRP promotion log icon'
+        reason: 'LSRP promotion log icon'
       });
       console.log('[PROMOTIONS] Created :msrp_promotion: custom emoji.');
     }

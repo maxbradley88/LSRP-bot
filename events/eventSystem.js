@@ -8,8 +8,8 @@ const {
 } = require('discord.js');
 const { loadData, saveData, makeId } = require('./eventData');
 
-const CHANNEL = '1547545145904472114';
-const NOTIFY_ROLE = '1548805132886745159';
+const CHANNEL = '1576083724410298479';
+const NOTIFY_ROLE = '1576081431359131689';
 const { EVENT_TEAM_ROLE_ID: STAFF_ROLE } = require('../permissions/commandPermissions');
 const IMAGE = path.join(__dirname, '..', 'images', 'image.png');
 const TZ = 'Australia/Melbourne';
@@ -18,7 +18,7 @@ const files = () => [{ attachment: IMAGE, name: 'image.png' }];
 const lock = new Set();
 
 const commands = [new SlashCommandBuilder().setName('create-event')
-  .setDescription('Publish a new MSRP community event')
+  .setDescription('Publish a new LSRP community event')
   .addStringOption(x => x.setName('name').setDescription('Event name').setRequired(true).setMaxLength(120))
   .addStringOption(x => x.setName('date').setDescription('DD/MM/YYYY or YYYY-MM-DD (Melbourne)').setRequired(true))
   .addStringOption(x => x.setName('time').setDescription('HH:MM, 24-hour Melbourne time').setRequired(true))

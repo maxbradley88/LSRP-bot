@@ -15,8 +15,8 @@ const {
 } = require('discord.js');
 
 // Anyone in the command channel can submit a review. Announcements go elsewhere.
-const COMMAND_CHANNEL_ID = '1547545348493410355';
-const REVIEW_CHANNEL_ID = '1548817361358946385';
+const COMMAND_CHANNEL_ID = '1576083705905156106';
+const REVIEW_CHANNEL_ID = '1576083705905156106';
 const BANNER_PATH = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER_PATH = path.join(__dirname, '..', 'images', 'image.png');
 const activeReviews = new Set();
@@ -47,7 +47,7 @@ const command = new SlashCommandBuilder()
     .setMaxLength(1500)
     .setRequired(true));
 
-// The two icons match the other MSRP white-on-transparent server emojis.
+// The two icons match the other LSRP white-on-transparent server emojis.
 // Half star is a full outline with its left half filled white.
 const STAR_PATH = 'M64 9 L80 44 L119 49 L90 76 L98 115 L64 96 L30 115 L38 76 L9 49 L48 44 Z';
 function starSvg(isHalf) {
@@ -62,6 +62,7 @@ function starSvg(isHalf) {
 // Avoid repeated emoji creation/fetches if multiple reviews arrive together.
 const iconWork = new Map();
 async function ensureStarEmojis(guild) {
+  if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return {full:'★',half:'½'};
   if (!guild?.emojis) return {full: '★', half: '½'};
   if (iconWork.has(guild.id)) return iconWork.get(guild.id);
 
@@ -87,7 +88,7 @@ async function ensureStarEmojis(guild) {
           emoji = await guild.emojis.create({
             attachment,
             name: spec.name,
-            reason: 'MSRP review rating star'
+            reason: 'LSRP review rating star'
           });
           console.log(`[REVIEWS] Created custom emoji :${spec.name}:`);
         } catch (error) {
@@ -161,7 +162,7 @@ async function reply(interaction, content) {
 async function handleCommand(interaction) {
   if (!interaction.isChatInputCommand() || interaction.commandName !== 'review') return false;
   if (!interaction.guild) {
-    await reply(interaction, 'This command can only be used inside the MSRP server.');
+    await reply(interaction, 'This command can only be used inside the LSRP server.');
     return true;
   }
   if (interaction.channelId !== COMMAND_CHANNEL_ID) {

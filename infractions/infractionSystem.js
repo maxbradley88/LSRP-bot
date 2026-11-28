@@ -7,10 +7,10 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, ThumbnailBuilder, AttachmentBuilder, MessageFlags
 } = require('discord.js');
 
-const LOG_CHANNEL_ID = '1548592083441418371';
+const LOG_CHANNEL_ID = '1576083843385921676';
 const LEVEL_ROLES = [
-  '1547732792429908028', '1547733091798352062', '1547733176775090248',
-  '1547733526739292282', '1547733618867048458', '1547733693907345448'
+  '1576081414489636995', '1576081415529828442', '1576081416637124758',
+  '1576081417450819677', '1576081419422269531', '1576081420600873030'
 ];
 const LEVEL_LABELS = ['Warning 1', 'Warning 2', 'Warning 3', 'Strike 1', 'Strike 2', 'Strike 3'];
 const DATA_FILE = path.join(__dirname, 'infractions.json');
@@ -64,6 +64,7 @@ function existingEmoji(guild, names) {
   return emoji ? `<:${emoji.name}:${emoji.id}>` : '';
 }
 async function getInfractionEmoji(guild) {
+  if (process.env.LSRP_ENABLE_CUSTOM_EMOJIS !== '1') return '';
   const fallback = () => existingEmoji(guild, ['msrp_ticket_rules', 'msrp_information_v2', 'msrp_information']);
   if (!guild?.emojis) return fallback();
   try {
@@ -78,7 +79,7 @@ async function getInfractionEmoji(guild) {
       if (!vector || typeof vector !== 'string') throw new Error('Lucide icon is missing');
       const svg = vector.replace('width="24"', 'width="128"').replace('height="24"', 'height="128"').replace(/currentColor/g, 'white');
       const png = await sharp(Buffer.from(svg)).resize(128, 128).png().toBuffer();
-      emoji = await guild.emojis.create({attachment:png, name, reason:'MSRP infraction heading icon'});
+      emoji = await guild.emojis.create({attachment:png, name, reason:'LSRP infraction heading icon'});
       console.log('[INFRACTIONS] Created custom emoji :msrp_infraction:');
     }
     return `<:${emoji.name}:${emoji.id}>`;
@@ -158,8 +159,8 @@ async function reconcile(member,guildId,userId,records) {
   const toRemove = LEVEL_ROLES.filter(x=>!desired.has(x) && present.has(x));
   // Apply sequentially, so we can report exactly which changes succeeded.
   const added = [], removed = [];
-  for (const id of toAdd) {await member.roles.add(id, 'MSRP staff infraction level');added.push(id);}
-  for (const id of toRemove) {await member.roles.remove(id, 'MSRP staff infraction revoked');removed.push(id);}
+  for (const id of toAdd) {await member.roles.add(id, 'LSRP staff infraction level');added.push(id);}
+  for (const id of toRemove) {await member.roles.remove(id, 'LSRP staff infraction revoked');removed.push(id);}
   return {added, removed};
 }
 async function getLogChannel(interaction) {

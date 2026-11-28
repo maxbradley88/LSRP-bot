@@ -213,7 +213,7 @@ async function migrate() {
     // ==========================================
 
     console.log('================================');
-    console.log('MSRP COMMAND MIGRATION COMPLETE');
+    console.log('LSRP COMMAND MIGRATION COMPLETE');
     console.log('================================');
 
     console.log(

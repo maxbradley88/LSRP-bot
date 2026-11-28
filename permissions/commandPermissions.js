@@ -1,8 +1,16 @@
+
 const { MessageFlags } = require('discord.js');
 
-const FOUNDERSHIP_ROLE_ID = '1547525713853288448';
-const SESSION_CONTROL_ROLE_ID = '1548126738876342272';
-const EVENT_TEAM_ROLE_ID = '1558396994601615460';
+// LSRP Staff Roles
+const FOUNDERSHIP_ROLE_ID = '1576081558383886480';
+const SESSION_CONTROL_ROLE_ID = '1576081521595645952';
+const EVENT_TEAM_ROLE_ID = '1576081410945450185';
+const GIVEAWAY_MANAGER_ROLE_ID = '1576081409628708915';
+const MANAGEMENT_ROLE_ID = '1576081521595645952';
+const SENIOR_STAFF_ROLE_ID = '1576081482584166581';
+const STAFF_SUPERVISOR_ROLE_ID = '1576081507078897694';
+const INFRACTION_REVIEWER_ROLE_ID = '1576081527077339308';
+const STAFF_TRAINER_ROLE_ID = '1576081470718738475';
 
 const commandPermissions = {
     'update-server-dashboards': [FOUNDERSHIP_ROLE_ID],
@@ -32,18 +40,52 @@ const commandPermissions = {
     'coc-team-add': [FOUNDERSHIP_ROLE_ID],
     'coc-team-remove': [FOUNDERSHIP_ROLE_ID],
 
-    // Event system — only the Event Team can create/manage events.
+    // Event system
     'create-event': [EVENT_TEAM_ROLE_ID],
-    'create-giveaway': ['1561287581897982042'],
-    'infract': ['1547535121320779796', '1547525713853288448', '1547539082752561274', '1547536815475396668'],
-    'revoke-infraction': ['1547535121320779796', '1547525713853288448', '1547535997762277397'],
-    'promote': ['1547535121320779796', '1547525713853288448', '1547536815475396668'],
+
+    // Giveaways
+    'create-giveaway': [GIVEAWAY_MANAGER_ROLE_ID],
+
+    // Staff infractions
+    'infract': [
+        MANAGEMENT_ROLE_ID,
+        FOUNDERSHIP_ROLE_ID,
+        SENIOR_STAFF_ROLE_ID,
+        STAFF_SUPERVISOR_ROLE_ID
+    ],
+
+    'revoke-infraction': [
+        MANAGEMENT_ROLE_ID,
+        FOUNDERSHIP_ROLE_ID,
+        INFRACTION_REVIEWER_ROLE_ID
+    ],
+
+    // Promotions
+    'promote': [
+        MANAGEMENT_ROLE_ID,
+        FOUNDERSHIP_ROLE_ID,
+        STAFF_SUPERVISOR_ROLE_ID
+    ],
+
     // Anyone may submit a review, but the review handler restricts the channel.
     'review': [],
+
+    // Staff guides
     'add-staff-guide': [FOUNDERSHIP_ROLE_ID],
     'remove-staff-guide': [FOUNDERSHIP_ROLE_ID],
-    'host-training': ['1547543294056333323'],
-    'resignation-log': ['1547535121320779796', FOUNDERSHIP_ROLE_ID]
+
+    // Staff training dashboards (founders only)
+    'send-request-dashboard': [FOUNDERSHIP_ROLE_ID],
+    'send-result-dashboard': [FOUNDERSHIP_ROLE_ID],
+
+    // Staff training
+    'host-training': [STAFF_TRAINER_ROLE_ID],
+
+    // Staff resignations
+    'resignation-log': [
+        MANAGEMENT_ROLE_ID,
+        FOUNDERSHIP_ROLE_ID
+    ]
 };
 
 const settings = {

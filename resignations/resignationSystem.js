@@ -14,8 +14,8 @@ const {
   MessageFlags
 } = require('discord.js');
 
-const CHANNEL_ID = '1550770706181005312';
-const RETIRED_ROLE_ID = '1551831120985723033';
+const CHANNEL_ID = '1576083710716022875';
+const RETIRED_ROLE_ID = '1576081449667399825';
 
 const BANNER = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER = path.join(__dirname, '..', 'images', 'image.png');

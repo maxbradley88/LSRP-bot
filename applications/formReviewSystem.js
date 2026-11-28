@@ -11,15 +11,25 @@ const {
 } = require('discord.js');
 const { loadData: loadDashboard } = require('../mainDashboard/dashboardData');
 
-const REVIEW_CHANNEL_ID = '1563809877359337603';
-const FOUNDER_ROLE_ID = '1547525713853288448';
-const GAME_STAFF_ROLE_ID = '1563761372272009297';
-const SUPPORT_STAFF_ROLE_ID = '1556203938427183105';
+
+const REVIEW_CHANNEL_ID = '1576083891415158835';
+
+const FOUNDER_ROLE_ID = '1576081558383886480';
+
+const GAME_STAFF_ROLE_ID = '1576081446865604688';
+
+const SUPPORT_STAFF_ROLE_ID = '1576081484551295150';
+
 const MEDIA_FORM_NAME = 'Media Staff';
-const MEDIA_REVIEW_CHANNEL_ID = '1564576335177719949';
-const HEAD_MEDIA_ROLE_ID = '1550808851538780160';
-const COMMUNICATIONS_DIRECTOR_ROLE_ID = '1556177802267590686';
-const TRIAL_MEDIA_ROLE_ID = '1550809222520770613';
+
+const MEDIA_REVIEW_CHANNEL_ID = '1576083817301676228';
+
+const HEAD_MEDIA_ROLE_ID = '1576081496597598378';
+
+const COMMUNICATIONS_DIRECTOR_ROLE_ID = '1576081559998431375';
+
+const TRIAL_MEDIA_ROLE_ID = '1576081492050706532';
+
 const DATA_DIR = __dirname;
 const FORMS_FILE = path.join(DATA_DIR, 'forms.runtime.json');
 const RECORDS_FILE = path.join(DATA_DIR, 'applications.runtime.json');
@@ -60,6 +70,9 @@ function defaultForms() {
     {name:MEDIA_FORM_NAME, link:data.mediaStaff || null, roleId:TRIAL_MEDIA_ROLE_ID},
   ];
 }
+function isModeratorFormName(name) {
+  return /\b(?:game\s*staff|moderator|mod(?:\s+application)?)\b/i.test(String(name || ''));
+}
 function getForms() {
   const configured = readJson(FORMS_FILE, null);
   const forms = Array.isArray(configured) ? configured : defaultForms();
@@ -81,6 +94,13 @@ function getForms() {
     }
     if (existing && !existing.roleId) existing.roleId = roleId;
   }
+  // Always migrate the built-in Game Staff form's approval role, even if
+  // forms.runtime.json was saved when the old graduate role was configured.
+  for (const form of forms) {
+    if (isModeratorFormName(form.name)) {
+      form.roleId = GAME_STAFF_ROLE_ID;
+    }
+  }
   return forms;
 }
 function saveForms(forms) { writeJson(FORMS_FILE, forms); }
@@ -99,7 +119,7 @@ function findForm(name, forms = getForms()) {
 function readRecords() { return readJson(RECORDS_FILE, {}); }
 function saveRecords(records) { writeJson(RECORDS_FILE, records); }
 function founderIds() {
-  return [...new Set((process.env.MSRP_FOUNDER_IDS || '').split(',').map(s=>s.trim()).filter(s=>/^\d{17,20}$/.test(s)))];
+  return [...new Set((process.env.LSRP_FOUNDER_IDS || '').split(',').map(s=>s.trim()).filter(s=>/^\d{17,20}$/.test(s)))];
 }
 function isMediaForm(recordOrName) {
   const name=typeof recordOrName==='string'?recordOrName:recordOrName?.formName;
@@ -113,7 +133,7 @@ function canReview(interaction,record) {
 }
 function isFounder(interaction) {
   const ids = founderIds();
-  return ids.length === 3 && ids.includes(interaction.user.id) &&
+return ids.length >= 2 && ids.includes(interaction.user.id) &&
     interaction.member?.roles?.cache?.has(FOUNDER_ROLE_ID);
 }
 function escapeText(value) {
@@ -122,7 +142,7 @@ function escapeText(value) {
 }
 function imageItem(name) { return new MediaGalleryItemBuilder().setURL(`attachment://${name}`); }
 function applicationEmoji(guild) {
-  const e = guild?.emojis?.cache?.find(e=>e.name==='msrp_applications');
+const e = guild?.emojis?.cache?.find(e => e.name === 'lsrp_applications');
   return e ? e.toString() : '';
 }
 function answerChunks(answers) {
@@ -145,10 +165,15 @@ function renderApplication(record, guild) {
   const linkable = isUnlinked && record.status === 'unlinked';
   const pending = !isUnlinked && record.status === 'pending';
   const emoji = applicationEmoji(guild);
-  const statusText = linkable ? 'Applicant not linked · Reviewer action required'
-    : pending ? (isMediaForm(record) ? 'Pending review · One approval required' : `Pending review · ${record.votes.length}/3 approvals`)
-    : record.status === 'approved' ? `Approved by <@${record.decidedBy}>${record.forced ? ' (force approved)' : ''}`
-    : `Denied by <@${record.decidedBy}>`;
+ const statusText = linkable
+  ? 'Applicant not linked · Reviewer action required'
+  : pending
+    ? (isMediaForm(record)
+        ? 'Pending review · One approval required'
+        : `Pending review · ${record.votes.length}/${founderIds().length} approvals`)
+    : record.status === 'approved'
+      ? `Approved by <@${record.decidedBy}>${record.forced ? ' (force approved)' : ''}`
+      : `Denied by <@${record.decidedBy}>`;
 
   const intro = isUnlinked
     ? [
@@ -159,7 +184,7 @@ function renderApplication(record, guild) {
         '-# Please verify their identity before linking a member. A matching username alone is not proof.'
       ]
     : [
-        `A new application has been submitted by <@${record.userId}>. Review the answers below and use the buttons to approve or deny the application. The MSRP bot will assign the role when approved.`,
+        `A new application has been submitted by <@${record.userId}>. Review the answers below and use the buttons to approve or deny the application. The LSRP bot will assign the role when approved.`,
         `**Status:** ${statusText}`,
         !isMediaForm(record) && record.votes.length ? `-# Founder approvals: ${record.votes.map(id => `<@${id}>`).join(', ')}` : '',
         '-# Discord identity was supplied by the applicant and should be verified before approval.'
@@ -197,7 +222,7 @@ function renderApplication(record, guild) {
   } else {
     buttons.addComponents(
       new ButtonBuilder().setCustomId(`msrp_form:approve:${record.id}`)
-        .setLabel(isMediaForm(record)?'Accept':`Approve ${record.votes.length}/3`).setStyle(ButtonStyle.Success).setDisabled(!pending),
+        .setLabel(isMediaForm(record)?'Accept':`Approve ${record.votes.length}/${founderIds().length}`).setStyle(ButtonStyle.Success).setDisabled(!pending),
       new ButtonBuilder().setCustomId(`msrp_form:deny:${record.id}`)
         .setLabel('Deny').setStyle(ButtonStyle.Danger).setDisabled(!pending),
       ...(isMediaForm(record)?[]:[new ButtonBuilder().setCustomId(`msrp_form:force:${record.id}`)
@@ -252,7 +277,7 @@ async function handleCommand(interaction) {
     if (mode==='add' && existing) throw new Error('A form with that name already exists. Select Update.');
     if (mode==='update' && !existing) throw new Error('That form is not registered. Select Add first.');
     if (mode==='add' && forms.length>=20) throw new Error('At most 20 forms can be listed.');
-    const roleId=isMediaForm(name)?TRIAL_MEDIA_ROLE_ID:(role?.id || existing?.roleId || null);
+    const roleId=isMediaForm(name)?TRIAL_MEDIA_ROLE_ID:(isModeratorFormName(name)?GAME_STAFF_ROLE_ID:(role?.id || existing?.roleId || null));
     if (!roleId) throw new Error('Choose an Approval Role for a new application type.');
     if (role && (role.managed || role.id===interaction.guildId)) throw new Error('That role cannot be assigned by the bot.');
     if (existing) {existing.link=link;existing.roleId=roleId;}
@@ -276,9 +301,9 @@ function safeEqual(hexA,hexB) {
   return crypto.timingSafeEqual(Buffer.from(hexA,'hex'),Buffer.from(hexB,'hex'));
 }
 async function handleIncoming(message) {
-  const expectedWebhook=process.env.MSRP_FORMS_WEBHOOK_ID;
-  const secret=process.env.MSRP_FORMS_SECRET;
-  const queue=process.env.MSRP_FORMS_QUEUE_CHANNEL_ID || REVIEW_CHANNEL_ID;
+  const expectedWebhook=process.env.LSRP_FORMS_WEBHOOK_ID;
+  const secret=process.env.LSRP_FORMS_SECRET;
+  const queue=process.env.LSRP_FORMS_QUEUE_CHANNEL_ID || REVIEW_CHANNEL_ID;
   if (!expectedWebhook || !secret || !message || message.channelId!==queue) return;
   let shouldDelete=false;
   let imported=false;
@@ -287,7 +312,7 @@ async function handleIncoming(message) {
     // content, and attachment. Fetched backlog messages already have this data.
     if (message.partial) message=await message.fetch();
     if (message.webhookId!==expectedWebhook) return;
-    if (!message.content?.startsWith('msrp_form_bridge')) return;
+    if (!message.content?.startsWith('lsrp_form_bridge')) return;
     shouldDelete=true;
     const attachment=message.attachments?.first();
     if (!attachment || attachment.size>150000 || attachment.size<10) throw new Error('Missing/oversized application attachment');
@@ -323,7 +348,7 @@ async function handleIncoming(message) {
       const linkedId = applicant && !applicant.user?.bot ? userId : null;
       const record = {
         id, formName:form.name, userId:linkedId, submittedUserId:userId.slice(0,120),
-        roleId:isMediaForm(form.name)?TRIAL_MEDIA_ROLE_ID:form.roleId,
+        roleId:isMediaForm(form.name)?TRIAL_MEDIA_ROLE_ID:(isModeratorFormName(form.name)?GAME_STAFF_ROLE_ID:form.roleId),
         answers:payload.answers.map(a=>({question:String(a.question||'').slice(0,500),answer:String(a.answer??'').slice(0,12000)})),
         votes:[], status:linkedId ? 'pending' : 'unlinked',
         wasUnlinked:!linkedId, linkedAt:null, createdAt:Date.now(), messageId:null
@@ -353,14 +378,14 @@ async function handleIncoming(message) {
   }
 }
 async function recoverPending(client) {
-  const webhook=process.env.MSRP_FORMS_WEBHOOK_ID;
-  if (!webhook || !process.env.MSRP_FORMS_SECRET) return;
+  const webhook=process.env.LSRP_FORMS_WEBHOOK_ID;
+  if (!webhook || !process.env.LSRP_FORMS_SECRET) return;
   try {
-    const channel=await client.channels.fetch(process.env.MSRP_FORMS_QUEUE_CHANNEL_ID||REVIEW_CHANNEL_ID);
+    const channel=await client.channels.fetch(process.env.LSRP_FORMS_QUEUE_CHANNEL_ID||REVIEW_CHANNEL_ID);
     if (!channel?.messages?.fetch) return;
     const messages=await channel.messages.fetch({limit:100});
     for (const message of [...messages.values()].reverse()) {
-      if (message.webhookId===webhook && message.content?.startsWith('msrp_form_bridge')) await handleIncoming(message);
+      if (message.webhookId===webhook && message.content?.startsWith('lsrp_form_bridge')) await handleIncoming(message);
     }
   } catch(error) {console.error('[APPLICATIONS] Bridge recovery failed:',error.message);}
 }
@@ -372,7 +397,7 @@ function decisionDM(record,outcome,reviewerId) {
       `**Application:** ${escapeText(record.formName)}`,
       `**Reviewed by:** <@${reviewerId}>`,
       accepted?'**Result:** Accepted — you have been awarded the Trial Media role.':`**Reason:** ${escapeText(record.decisionReason||'No reason provided.').slice(0,900)}`,
-      accepted?'Welcome to the MSRP Media Team!':''
+      accepted?'Welcome to the LSRP Media Team!':''
     ].filter(Boolean).join('\n\n')))
     .addSeparatorComponents(new SeparatorBuilder())
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(imageItem('image.png')));
@@ -381,11 +406,13 @@ function decisionDM(record,outcome,reviewerId) {
 async function approveMember(guild,record) {
   const member=await guild.members.fetch(record.userId).catch(()=>null);
   if (!member) throw new Error('Applicant is not in the Discord server.');
-  const role=await guild.roles.fetch(record.roleId).catch(()=>null);
+  const approvalRoleId = isModeratorFormName(record.formName)
+    ? GAME_STAFF_ROLE_ID : record.roleId;
+  const role=await guild.roles.fetch(approvalRoleId).catch(()=>null);
   if (!role || role.managed || role.id===guild.id) throw new Error('Acceptance role is missing or managed.');
   const me=guild.members.me || await guild.members.fetchMe();
   if (!member.manageable || role.position>=me.roles.highest.position) throw new Error('Bot role must be above the applicant and acceptance role.');
-  if (!member.roles.cache.has(role.id)) await member.roles.add(role.id,'Approved MSRP Google Forms application');
+  if (!member.roles.cache.has(role.id)) await member.roles.add(role.id,'Approved LSRP Google Forms application');
 }
 async function applyDecision(interaction,action,reason='') {
   const id=interaction.customId.split(':')[2];
@@ -412,11 +439,13 @@ async function applyDecision(interaction,action,reason='') {
     if(action==='approve') {
       if(r.votes.includes(interaction.user.id)) throw new Error('You have already approved this application.');
       const next=[...r.votes,interaction.user.id];
-      if (next.length >= (isMediaForm(r)?1:3)) {
+if (next.length >= (isMediaForm(r) ? 1 : founderIds().length)) {
         await approveMember(interaction.guild,r);
         r.status='approved';r.decidedBy=interaction.user.id;r.forced=false;
-        notice=isMediaForm(r)?'Media Staff application accepted. Trial Media role assigned.':'All three founders approved this application. The acceptance role was assigned.';
-      } else notice=`Approval recorded (${next.length}/3).`;
+notice = isMediaForm(r)
+  ? 'Media Staff application accepted. Trial Media role assigned.'
+  : 'All founders approved this application. The acceptance role was assigned.';
+} else notice=`Approval recorded (${next.length}/${founderIds().length}).`;
       r.votes=next;
     } else if(action==='force') {
       await approveMember(interaction.guild,r);
@@ -444,7 +473,7 @@ async function applyDecision(interaction,action,reason='') {
         const user=await interaction.client.users.fetch(r.userId).catch(()=>null);
         try {
           if (!user) throw new Error('Discord user not found');
-          await user.send(isMediaForm(r)?decisionDM(r,'denied',interaction.user.id):`Your **${r.formName}** application for Melbourne State Roleplay was denied.\n\n**Reason:** ${String(reason).slice(0,1200)}`);
+          await user.send(isMediaForm(r)?decisionDM(r,'denied',interaction.user.id):`Your **${r.formName}** application for LSRP was denied.\n\n**Reason:** ${String(reason).slice(0,1200)}`);
           notice += ' The applicant was notified by DM.';
         } catch { notice += ' **DM could not be delivered** (user may have DMs disabled).'; }
       }

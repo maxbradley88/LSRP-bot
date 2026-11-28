@@ -7,10 +7,10 @@ const {
 } = require('discord.js');
 
 const ANNOUNCEMENTS_CHANNEL_IDS = new Set([
-  '1547544817641455626', // Main announcements
-  '1555455731157700628', // Media notices
+  '1576083700427391159', // Main announcements
+  '1576174334693740734', // Media notices
 ]);
-const MEDIA_ONLY_CHANNEL_ID = '1564917954854780938';
+const MEDIA_ONLY_CHANNEL_ID = '1576174334693740734';
 
 // Accept exactly one uploaded image or video per message. No URLs, captions,
 // miscellaneous files, stickers, or multi-attachment messages.

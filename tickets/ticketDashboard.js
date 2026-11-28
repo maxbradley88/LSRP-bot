@@ -74,7 +74,7 @@ console.log('INFORMATION ICON:', iconMap.information);
     const informationButton = new ButtonBuilder()
         .setLabel(config.informationButton.label)
         .setStyle(ButtonStyle.Link)
-        .setURL(`https://discord.com/channels/${config.guildId}/1547544258276364338`);
+        .setURL(`https://discord.com/channels/${config.guildId}/${process.env.LSRP_TICKET_INFORMATION_CHANNEL_ID || config.dashboardChannelId}`);
     if (iconMap?.information) informationButton.setEmoji(iconMap.information);
 
 

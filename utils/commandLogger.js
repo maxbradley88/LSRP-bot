@@ -4,7 +4,7 @@ const {
     TextDisplayBuilder
 } = require('discord.js');
 
-const LOG_CHANNEL_ID = '1547548896526336040';
+const LOG_CHANNEL_ID = '1576083910415097907';
 
 function plainUserName(member, user) {
     return (

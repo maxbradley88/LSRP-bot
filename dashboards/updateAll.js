@@ -8,17 +8,17 @@ const staff = require('../staffDashboard/staffDashboard');
 const training = require('../training/trainingSystem');
 const media = require('../media/mediaSystem');
 
-const ROLE_BINDING_MANAGER = '1556177802267590686';
+const ROLE_BINDING_MANAGER = '1576081559998431375';
 const command = new SlashCommandBuilder()
  .setName('update-server-dashboards')
- .setDescription('Refresh every existing MSRP server dashboard. Foundership only.');
+ .setDescription('Refresh every existing LSRP server dashboard. Foundership only.');
 let running = false;
 
 async function handleCommand(interaction) {
  if (!interaction.isChatInputCommand() || interaction.commandName !== command.name) return false;
  // Defence in depth: ensure Foundership even if this handler is invoked outside index.js.
  const member = interaction.guild && await interaction.guild.members.fetch(interaction.user.id).catch(()=>null);
- if (!member?.roles.cache.has('1547525713853288448') && !interaction.memberPermissions?.has('Administrator')) {
+ if (!member?.roles.cache.has('1576081558383886480') && !interaction.memberPermissions?.has('Administrator')) {
   await interaction.reply({content:'Foundership permission required.',flags:MessageFlags.Ephemeral});
   return true;
  }
@@ -30,7 +30,7 @@ async function handleCommand(interaction) {
  try {
   await interaction.deferReply({flags:MessageFlags.Ephemeral});
   const guild = interaction.guild;
-  if (!guild) throw new Error('Use this command inside the MSRP Discord server.');
+  if (!guild) throw new Error('Use this command inside the LSRP Discord server.');
   const outcomes=[];
   async function run(name, f) {
    try {
@@ -58,7 +58,7 @@ async function handleCommand(interaction) {
    return `${symbol} **${label}** — ${action}${r.reason?`: ${r.reason}`:''}`;
   });
   await interaction.editReply({content:[
-    '**MSRP Dashboard Refresh**',
+    '**LSRP Dashboard Refresh**',
     `Updated ${counts.updated} · Created ${counts.created} · Skipped ${counts.skipped} · Failed ${counts.failed}`,
     '',...lines
   ].join('\n').slice(0,1900),allowedMentions:{parse:[]}});

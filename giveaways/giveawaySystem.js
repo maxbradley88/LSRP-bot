@@ -12,8 +12,8 @@ const STORE = path.join(__dirname, 'giveaways.json');
 const TZ = 'Australia/Melbourne'; // All entered draw dates/times use AEST or AEDT.
 const MONITOR_MS = 60_000;
 const REMINDER_BEFORE_MS = 10 * 60_000;
-const NOTIFY_ROLE_ID = '1561315149086855228';
-const GIVEAWAY_ROLE_ID = '1561287581897982042';
+const NOTIFY_ROLE_ID = '1576081424094601425';
+const GIVEAWAY_ROLE_ID = '1576081409628708915';
 let running = false;
 let monitor = null;
 const locks = new Set();
@@ -31,7 +31,7 @@ function persist() {
 }
 
 const command = new SlashCommandBuilder()
-  .setName('create-giveaway').setDescription('Create a timed MSRP giveaway.')
+  .setName('create-giveaway').setDescription('Create a timed LSRP giveaway.')
   .addStringOption(o => o.setName('name').setDescription('Prize or giveaway name').setRequired(true).setMaxLength(100))
   .addStringOption(o => o.setName('description').setDescription('Giveaway type or description').setRequired(true).setMaxLength(1200))
   .addStringOption(o => o.setName('draw-date').setDescription('Melbourne date DD/MM/YYYY (AEST/AEDT)').setRequired(true))

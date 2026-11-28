@@ -509,7 +509,7 @@ await sendDismissMessage(
 
         await member.roles.add(
             role,
-            'MSRP reaction role'
+            'LSRP reaction role'
         );
 
 
@@ -659,7 +659,7 @@ async function handleReactionRemove(
         ) {
             await member.roles.remove(
                 role,
-                'MSRP reaction role removed'
+                'LSRP reaction role removed'
             );
 
 

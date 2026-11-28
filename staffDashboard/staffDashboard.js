@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, AttachmentBuilder, MessageFlags} = require('discord.js');
 
-const CHANNEL_ID = '1563417785332277288';
+const CHANNEL_ID = '1576083824670937129';
 const DATA_PATH = path.join(__dirname, 'staffGuides.json');
 const BANNER = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER = path.join(__dirname, '..', 'images', 'image.png');
