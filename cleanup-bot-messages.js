@@ -1,103 +1,282 @@
+'use strict';
+const { SlashCommandBuilder, MessageFlags, ChannelType, PermissionFlagsBits, Routes } = require('discord.js');
 
-const {
-  SlashCommandBuilder,
-  MessageFlags,
-} = require("discord.js");
+// This command duplicates structure into an empty server. It never deletes messages/channels.
+const ALLOWED_USER_ID = '997445860893937667';
+const DESTINATION_SERVER_ID = 'PASTE_NEW_SERVER_ID_HERE';
+const REVIEW_CATEGORY_IDS = [
+  '1547544167452774450',
+  '1550837113979674694',
+  '1564924459335426109'
+];
 
-const ALLOWED_USER_ID = "997445860893937667";
-
-// Replace with the OLD MSRP server ID.
-const OLD_SERVER_ID = "YOUR_OLD_SERVER_ID";
+const TYPES = new Set([
+  ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildCategory,
+  ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice,
+  ChannelType.GuildForum, ChannelType.GuildMedia
+]);
 
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName("cleanup-bot-messages")
-    .setDescription("Review messages sent by this bot.")
-    .setDMPermission(false),
+    .setName('cleanup-bot-messages')
+    .setDescription('Copy server structure and review cleanup (no deletion).')
+    .addStringOption(option => option
+      .setName('confirm')
+      .setDescription('Type CLONE SERVER')
+      .setRequired(true)),
 
   async execute(interaction) {
-    if (interaction.guildId !== OLD_SERVER_ID) {
-      return interaction.reply({
-        content: "This command is only available in MSRP.",
-        flags: MessageFlags.Ephemeral,
-      });
+    if (!interaction.inGuild() || interaction.user.id !== ALLOWED_USER_ID) {
+      return interaction.reply({ content: 'Not authorised.', flags: MessageFlags.Ephemeral });
     }
-
-    if (interaction.user.id !== ALLOWED_USER_ID) {
-      return interaction.reply({
-        content: "You are not authorised to use this command.",
-        flags: MessageFlags.Ephemeral,
-      });
+    if (interaction.options.getString('confirm') !== 'CLONE SERVER') {
+      return interaction.reply({ content: 'Type CLONE SERVER exactly.', flags: MessageFlags.Ephemeral });
     }
-
-    await interaction.deferReply({
-      flags: MessageFlags.Ephemeral,
-    });
-
-    const botId = interaction.client.user.id;
-    const results = [];
-    let total = 0;
-
-    const channels =
-      await interaction.guild.channels.fetch();
-
-    for (const channel of channels.values()) {
-      if (!channel?.messages?.fetch) continue;
-
-      let before;
-      let count = 0;
-
-      while (true) {
-        let batch;
-
-        try {
-          batch = await channel.messages.fetch({
-            limit: 100,
-            ...(before ? { before } : {}),
-          });
-        } catch {
-          break;
-        }
-
-        if (!batch.size) break;
-
-        const messages = [...batch.values()];
-
-        before =
-          messages[messages.length - 1].id;
-
-        for (const message of messages) {
-          if (message.author.id === botId) {
-            count++;
-          }
-        }
-
-        if (batch.size < 100) break;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const report = [];
+    const issue = (part, error) => {
+      const entry = `${part}: ${error?.message || error}`;
+      report.push(entry);
+      console.warn('[SERVER CLONE]', entry);
+    };
+    try {
+      if (!/^\d{17,20}$/.test(DESTINATION_SERVER_ID)) {
+        throw new Error('Set DESTINATION_SERVER_ID to the new Discord server ID in the command file.');
       }
+      const source = await interaction.guild.fetch();
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        throw new Error('Manage Server permission is required in the source server to copy its configuration.');
+      }
+      if (source.id === DESTINATION_SERVER_ID) throw new Error('Source and destination must be different servers.');
+      const target = await interaction.client.guilds.fetch(DESTINATION_SERVER_ID);
+      if (target.ownerId !== interaction.user.id) throw new Error('The authorised account must own the destination server.');
+      const sourceMember = await source.members.fetchMe();
+      const targetMember = await target.members.fetchMe();
+      if (!sourceMember.permissions.has(PermissionFlagsBits.ViewChannel) ||
+          !targetMember.permissions.has(PermissionFlagsBits.Administrator)) {
+        throw new Error('Bot needs access to source channels and Administrator in the destination server.');
+      }
+      const [sourceRoles, sourceChannels, destinationRoles, destinationChannels] = await Promise.all([
+        source.roles.fetch(), source.channels.fetch(), target.roles.fetch(), target.channels.fetch()
+      ]);
+      const existingRoles = [...destinationRoles.values()].filter(r => r.id !== target.id && !r.managed);
+      if (existingRoles.length || destinationChannels.size) {
+        throw new Error('Destination must be empty: remove its default channels and custom roles before running. Nothing copied.');
+      }
+      const roleMap = new Map([[source.id, target.id]]);
+      const channelMap = new Map();
+      let rolesCreated = 0;
+      let channelsCreated = 0;
+      const sourceBot = await source.members.fetchMe();
+      const eligibleRoles = [...sourceRoles.values()]
+        .filter(r => r.id !== source.id && !r.managed && r.position < sourceBot.roles.highest.position)
+        .sort((a,b) => a.position - b.position);
+      const skippedRoles = [...sourceRoles.values()].filter(r => r.id !== source.id && (r.managed || r.position >= sourceBot.roles.highest.position));
+      if (skippedRoles.length) report.push(`${skippedRoles.length} managed or inaccessible roles were skipped.`);
+      // Copy @everyone permissions before creating roles/channels.
+      try {
+        await target.roles.everyone.setPermissions(source.roles.everyone.permissions);
+      } catch (e) { issue('@everyone permissions', e); }
+      for (const oldRole of eligibleRoles) {
+        try {
+          const created = await target.roles.create({
+            name: oldRole.name,
+            color: oldRole.color,
+            permissions: oldRole.permissions,
+            hoist: oldRole.hoist,
+            mentionable: oldRole.mentionable,
+            reason: 'Authorised server structure copy'
+          });
+          roleMap.set(oldRole.id, created.id);
+          rolesCreated++;
+        } catch (e) { issue(`Role ${oldRole.name}`, e); }
+      }
+      try {
+        await target.roles.setPositions(eligibleRoles
+          .filter(r => roleMap.has(r.id))
+          .map((r, index) => ({ role: roleMap.get(r.id), position: index + 1 })));
+      } catch (e) { issue('Role hierarchy', e); }
 
-      if (count > 0) {
-        total += count;
-
-        results.push({
-          name: channel.name,
-          count,
+      function overwrites(old) {
+        return [...old.permissionOverwrites.cache.values()].flatMap(x => {
+          const mapped = x.id === source.id ? target.id : roleMap.get(x.id);
+          return mapped ? [{ id: mapped, allow: x.allow.bitfield, deny: x.deny.bitfield }] : [];
         });
       }
+      const categories = [...sourceChannels.values()]
+        .filter(c => c.type === ChannelType.GuildCategory)
+        .sort((a,b) => a.rawPosition - b.rawPosition);
+      const regular = [...sourceChannels.values()]
+        .filter(c => TYPES.has(c.type) && c.type !== ChannelType.GuildCategory)
+        .sort((a,b) => a.rawPosition - b.rawPosition);
+      for (const old of [...categories, ...regular]) {
+        try {
+          const options = {
+            name: old.name,
+            type: old.type,
+            permissionOverwrites: overwrites(old),
+            reason: 'Authorised server structure copy'
+          };
+          if (old.parentId) {
+            if (!channelMap.has(old.parentId)) {
+              issue(`Channel ${old.name}`, 'Parent category was not copied');
+              continue;
+            }
+            options.parent = channelMap.get(old.parentId);
+          }
+          if ('topic' in old && old.topic != null) options.topic = old.topic;
+          if ('nsfw' in old) options.nsfw = old.nsfw;
+          if ('rateLimitPerUser' in old) options.rateLimitPerUser = old.rateLimitPerUser;
+          if ('defaultAutoArchiveDuration' in old && old.defaultAutoArchiveDuration)
+            options.defaultAutoArchiveDuration = old.defaultAutoArchiveDuration;
+          if (old.type === ChannelType.GuildVoice || old.type === ChannelType.GuildStageVoice) {
+            options.bitrate = Math.min(old.bitrate || 64000, target.maximumBitrate || 96000);
+            if ('userLimit' in old) options.userLimit = old.userLimit;
+            if (old.rtcRegion) options.rtcRegion = old.rtcRegion;
+          }
+          if (old.type === ChannelType.GuildForum || old.type === ChannelType.GuildMedia) {
+            options.availableTags = [...(old.availableTags || [])].map(tag => ({
+              name: tag.name, moderated: tag.moderated, emoji: tag.emoji || undefined
+            }));
+            if (old.defaultSortOrder !== null && old.defaultSortOrder !== undefined)
+              options.defaultSortOrder = old.defaultSortOrder;
+            if (old.type === ChannelType.GuildForum && old.defaultForumLayout != null)
+              options.defaultForumLayout = old.defaultForumLayout;
+          }
+          const created = await target.channels.create(options);
+          channelMap.set(old.id, created.id);
+          channelsCreated++;
+        } catch (e) { issue(`Channel ${old.name}`, e); }
+      }
+      // Restore positions (Discord may re-sort channels during creation).
+      try {
+        const positions = [...sourceChannels.values()]
+          .filter(c => channelMap.has(c.id))
+          .map(c => ({ channel: channelMap.get(c.id), position: c.rawPosition }));
+        await target.channels.setPositions(positions);
+      } catch (e) { issue('Channel ordering', e); }
+      const mappedChannel = id => id ? (channelMap.get(id) || null) : null;
+
+      // Copy base server settings independently, so one incompatible setting cannot block all.
+      const settings = {
+        name: source.name,
+        verificationLevel: source.verificationLevel,
+        defaultMessageNotifications: source.defaultMessageNotifications,
+        explicitContentFilter: source.explicitContentFilter,
+        afkTimeout: source.afkTimeout,
+        preferredLocale: source.preferredLocale,
+        systemChannelFlags: source.systemChannelFlags,
+        systemChannel: mappedChannel(source.systemChannelId),
+        afkChannel: mappedChannel(source.afkChannelId)
+      };
+      try { await target.edit(settings); } catch (e) { issue('General server settings', e); }
+      try {
+        if (source.iconURL({ extension: 'png', size: 1024 }))
+          await target.setIcon(source.iconURL({ extension: 'png', size: 1024 }));
+      } catch (e) { issue('Server icon', e); }
+      try {
+        if (source.bannerURL({ extension: 'png', size: 1024 }))
+          await target.setBanner(source.bannerURL({ extension: 'png', size: 1024 }));
+      } catch (e) { issue('Server banner (may require boosts)', e); }
+
+      // Community can require additional configuration and Discord prerequisites.
+      if (source.features.includes('COMMUNITY')) {
+        const rules = mappedChannel(source.rulesChannelId);
+        const updates = mappedChannel(source.publicUpdatesChannelId);
+        if (rules && updates) {
+          try {
+            await target.edit({
+              features: [...new Set([...target.features, 'COMMUNITY'])],
+              rulesChannel: rules,
+              publicUpdatesChannel: updates,
+              verificationLevel: Math.max(1, source.verificationLevel),
+              explicitContentFilter: Math.max(2, source.explicitContentFilter)
+            });
+          } catch (e) { issue('Community configuration (may need manual activation)', e); }
+        } else report.push('Community setup skipped: source rules/updates channels could not be mapped.');
+      }
+      if (source.description) {
+        try { await target.edit({ description: source.description }); }
+        catch (e) { issue('Community description', e); }
+      }
+      try {
+        const welcome = await source.fetchWelcomeScreen();
+        if (welcome) {
+          const welcomeChannels = welcome.welcomeChannels.flatMap(c => {
+            const mapped = mappedChannel(c.channelId);
+            return mapped ? [{ channel: mapped, description: c.description, emoji: c.emoji || undefined }] : [];
+          });
+          await target.editWelcomeScreen({
+            description: welcome.description || '',
+            welcomeChannels,
+            enabled: source.features.includes('WELCOME_SCREEN_ENABLED')
+          });
+        }
+      } catch (e) { issue('Welcome screen', e); }
+
+      // Create onboarding prompts with new role/channel IDs. API does not accept old IDs.
+      try {
+        const oldOnboarding = await interaction.client.rest.get(Routes.guildOnboarding(source.id));
+        const prompts = (oldOnboarding.prompts || []).map(prompt => ({
+          type: prompt.type,
+          title: prompt.title,
+          single_select: prompt.single_select,
+          required: prompt.required,
+          in_onboarding: prompt.in_onboarding,
+          options: (prompt.options || []).map(option => {
+            const emoji = option.emoji || {};
+            const obj = {
+              title: option.title,
+              description: option.description,
+              role_ids: (option.role_ids || []).map(id => roleMap.get(id)).filter(Boolean),
+              channel_ids: (option.channel_ids || []).map(id => channelMap.get(id)).filter(Boolean)
+            };
+            if (emoji.name && !emoji.id) obj.emoji_name = emoji.name;
+            return obj;
+          })
+        }));
+        const defaultChannels = (oldOnboarding.default_channel_ids || [])
+          .map(id => channelMap.get(id)).filter(Boolean);
+        await interaction.client.rest.put(Routes.guildOnboarding(target.id), {
+          body: {
+            prompts,
+            default_channel_ids: defaultChannels,
+            mode: oldOnboarding.mode,
+            enabled: Boolean(oldOnboarding.enabled && target.features.includes('COMMUNITY'))
+          }
+        });
+      } catch (e) { issue('Onboarding (enable Community manually if necessary)', e); }
+
+      const [verifiedRoles, verifiedChannels] = await Promise.all([
+        target.roles.fetch(), target.channels.fetch()
+      ]);
+      const roleVerifiedCount = [...roleMap.values()].filter(id => id !== target.id && verifiedRoles.has(id)).length;
+      const channelVerifiedCount = [...channelMap.values()].filter(id => verifiedChannels.has(id)).length;
+      const review = [...sourceChannels.values()]
+        .filter(c => REVIEW_CATEGORY_IDS.includes(c.id) || REVIEW_CATEGORY_IDS.includes(c.parentId));
+      console.log('[CLONE REPORT]', {
+        source: source.id, destination: target.id,
+        rolesCreated, rolesVerified: roleVerifiedCount,
+        channelsCreated, channelsVerified: channelVerifiedCount,
+        reviewChannels: review.map(c => ({ name: c.name, id: c.id })),
+        issues: report
+      });
+      const summary = [
+        '**Server structure copy finished**',
+        `Destination: ${target.name}`,
+        `Roles: ${roleVerifiedCount}/${rolesCreated} verified`,
+        `Channels/categories: ${channelVerifiedCount}/${channelsCreated} verified`,
+        `Original channels flagged for owner review: ${review.length}`,
+        `Warnings: ${report.length}`,
+        '',
+        'Original messages and channels were **not deleted**.',
+        'Review onboarding and permissions in the new server before inviting members.',
+        report.length ? 'Warnings (first 5):\n' + report.slice(0,5).join('\n') : 'No API warnings reported.'
+      ].join('\n');
+      await interaction.editReply(summary.slice(0, 1900));
+    } catch (e) {
+      console.error('[CLONE FAILED]', e);
+      await interaction.editReply(`Copy stopped: ${e.message}\nOriginal server unchanged.`);
     }
-
-    results.sort((a, b) => b.count - a.count);
-
-    const summary = results
-      .slice(0, 15)
-      .map(item => `#${item.name}: ${item.count}`)
-      .join("\n");
-
-    await interaction.editReply(
-      `**Bot message cleanup preview**\n\n` +
-      `Messages found: **${total}**\n` +
-      `Channels containing messages: **${results.length}**\n\n` +
-      (summary || "No bot messages found.") +
-      `\n\nNo messages have been deleted.`
-    );
-  },
+  }
 };
