@@ -207,11 +207,13 @@ if (!botMember.permissions.has(
       }
 
       // COPY CATEGORIES AND CHANNELS
-      const categories = [...sourceChannels.values()]
+const categories = [...sourceChannels.values()].filter(Boolean)
+    .filter(Boolean)
         .filter(c => c.type === ChannelType.GuildCategory)
         .sort((a, b) => a.rawPosition - b.rawPosition);
 
-      const regular = [...sourceChannels.values()]
+const regular = [...sourceChannels.values()].filter(Boolean)
+    .filter(Boolean)
         .filter(c =>
           TYPES.has(c.type) &&
           c.type !== ChannelType.GuildCategory
@@ -314,7 +316,7 @@ if (!botMember.permissions.has(
 
       // RESTORE CHANNEL ORDER
       try {
-        const positions = [...sourceChannels.values()]
+        const positions = [...sourceChannels.values()].filter(Boolean)
           .filter(c => channelMap.has(c.id))
           .map(c => ({
             channel: channelMap.get(c.id),
@@ -533,7 +535,7 @@ if (!botMember.permissions.has(
         ).length;
 
       // REVIEW ORIGINAL CATEGORIES
-      const review = [...sourceChannels.values()]
+      const review = [...sourceChannels.values()].filter(Boolean)
         .filter(c =>
           REVIEW_CATEGORY_IDS.includes(c.id) ||
           REVIEW_CATEGORY_IDS.includes(c.parentId)
