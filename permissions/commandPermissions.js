@@ -14,6 +14,9 @@ const STAFF_TRAINER_ROLE_ID = '1576081470718738475';
 
 const commandPermissions = {
     'update-server-dashboards': [FOUNDERSHIP_ROLE_ID],
+    'send-dashboard': [FOUNDERSHIP_ROLE_ID],
+    'send-role-dashboard': [FOUNDERSHIP_ROLE_ID, '1576081559998431375'],
+    'send-staff-dashboard': [FOUNDERSHIP_ROLE_ID],
     'sticky-message': [FOUNDERSHIP_ROLE_ID],
     'set-session-times': [FOUNDERSHIP_ROLE_ID],
     'reaction-role-message': [FOUNDERSHIP_ROLE_ID],

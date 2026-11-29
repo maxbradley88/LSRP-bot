@@ -8,6 +8,7 @@ const staff = require('../staffDashboard/staffDashboard');
 const training = require('../training/trainingSystem');
 const media = require('../media/mediaSystem');
 
+const FOUNDER_ROLE = '1576081558383886480';
 const ROLE_BINDING_MANAGER = '1576081559998431375';
 const command = new SlashCommandBuilder()
  .setName('update-server-dashboards')

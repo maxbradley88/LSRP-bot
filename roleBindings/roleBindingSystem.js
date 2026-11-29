@@ -91,11 +91,14 @@ function uniqueIds(values) {
 }
 
 const ROLE_BINDING_ACCESS_ROLE_ID = '1576081559998431375';
+const FOUNDER_ROLE_ID = '1576081558383886480';
 
 function canManage(interaction) {
     const roles = interaction.member?.roles;
     return Boolean(roles?.cache?.has(ROLE_BINDING_ACCESS_ROLE_ID) ||
-        (Array.isArray(roles) && roles.includes(ROLE_BINDING_ACCESS_ROLE_ID)));
+        roles?.cache?.has(FOUNDER_ROLE_ID) ||
+        interaction.memberPermissions?.has('Administrator') ||
+        (Array.isArray(roles) && (roles.includes(ROLE_BINDING_ACCESS_ROLE_ID) || roles.includes(FOUNDER_ROLE_ID))));
 }
 
 function timestampText(value) {
@@ -1444,7 +1447,7 @@ async function handleGuildRoleDelete(role, client) {
 
 async function refreshForBulk(guild) {
     const config = loadConfig();
-    const channelId = config.dashboard?.channelId || process.env.LSRP_ROLE_DASHBOARD_CHANNEL_ID;
+    const channelId = process.env.LSRP_ROLE_DASHBOARD_CHANNEL_ID || '1576083885144547358';
     if (!channelId) {
         return {action:'skipped',reason:'No saved Role Binding Dashboard channel; set LSRP_ROLE_DASHBOARD_CHANNEL_ID once to initialise.'};
     }
@@ -1452,7 +1455,7 @@ async function refreshForBulk(guild) {
     if (!channel || typeof channel.send !== 'function') throw Error('Role Binding Dashboard channel unavailable.');
     await ensureRoleBindingIcons(guild);
     let old;
-    if (config.dashboard?.messageId) {
+    if (config.dashboard?.messageId && config.dashboard?.channelId === channel.id) {
         try { old = await channel.messages.fetch(config.dashboard.messageId); }
         catch (e) { if (e.code !== 10008) throw e; }
     }
