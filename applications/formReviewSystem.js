@@ -122,9 +122,24 @@ function founderIds() {
   return [...new Set((process.env.LSRP_FOUNDER_IDS || '').split(',').map(s=>s.trim()).filter(s=>/^\d{17,20}$/.test(s)))];
 }
 function isMediaForm(recordOrName) {
-  const name=typeof recordOrName==='string'?recordOrName:recordOrName?.formName;
-  return String(name||'').trim().toLowerCase()===MEDIA_FORM_NAME.toLowerCase();
+  const name = typeof recordOrName === 'string' ? recordOrName : recordOrName?.formName;
+  return /\bmedia\b/i.test(String(name || ''));
 }
+function isSupportFormName(name) {
+  return /\b(?:support\s*(?:staff|team)?|customer\s*support)\b/i.test(String(name || ''));
+}
+function formForSubmission(name) {
+  const forms = getForms();
+  const exact = findForm(name, forms);
+  if (exact) return exact;
+  // The bound Apps Script can use a descriptive form title while Discord
+  // stores the canonical Game Staff / Media Staff name.
+  if (isMediaForm(name)) return forms.find(f => isMediaForm(f.name)) || null;
+  if (isModeratorFormName(name)) return forms.find(f => isModeratorFormName(f.name)) || null;
+  if (isSupportFormName(name)) return forms.find(f => isSupportFormName(f.name)) || null;
+  return null;
+}
+
 function reviewChannel(record) { return isMediaForm(record)?MEDIA_REVIEW_CHANNEL_ID:REVIEW_CHANNEL_ID; }
 // Each signed Google Form webhook may be sent through the configured queue,
 // the main applications channel, or the media applications channel.
@@ -343,8 +358,12 @@ async function handleIncoming(message) {
     const payload=envelope.payload;
     if (!payload || typeof payload!=='object') throw new Error('Invalid submission structure');
     const name=String(payload.formName || '').slice(0,80);
-    const form=findForm(name);
-    if (!form || !form.link || !form.roleId) throw new Error(`Unregistered form: ${name}`);
+    const form = formForSubmission(name);
+    // A signed submission must match a registered form and acceptance role.
+    // Its public Google Form link is unrelated to webhook delivery: blocking
+    // on missing links caused valid submissions to disappear from review.
+    if (!form || !form.roleId) throw new Error(`Unregistered form or missing approval role: ${name}`);
+    if (!form.link) console.warn(`[APPLICATIONS] ${form.name} has no public form link saved; accepting authenticated submission.`);
     const userId=String(payload.discordUserId||'').trim();
     // A malformed, missing, or non-member ID is still a reviewable submission.
     // It enters the limited-preview Link User workflow instead of being discarded.
@@ -360,7 +379,9 @@ async function handleIncoming(message) {
       const guild=message.guild;
       if (!guild) throw new Error('Submission bridge must be in a server');
       const channel=await guild.channels.fetch(reviewChannel({formName:form.name}));
-      if (!channel?.send) throw new Error('Review channel not found');
+      if (!channel?.send || channel.guildId !== guild.id) {
+        throw new Error(`Review channel ${reviewChannel({formName: form.name})} not accessible in LSRP`);
+      }
       const looksLikeId = /^\d{17,20}$/.test(userId);
       const applicant = looksLikeId ? await guild.members.fetch(userId).catch(() => null) : null;
       const linkedId = applicant && !applicant.user?.bot ? userId : null;
@@ -379,7 +400,7 @@ async function handleIncoming(message) {
       records[id]=record;
       saveRecords(records);
       imported=true;
-      console.log('[APPLICATIONS] Imported application:', form.name, '(message', posted.id + ')');
+      console.log(`[APPLICATIONS] Imported ${form.name} application to ${channel.id} (message ${posted.id})`);
     } finally {inProgress.delete(`receive:${id}`);}
   } catch (error) {
     const now=Date.now();
@@ -625,6 +646,7 @@ function diagnoseSetup() {
   console.log(`[APPLICATIONS] Form registrations: ${forms.map(f => `${f.name}=${f.link ? 'linked' : 'missing-link'}`).join(', ') || 'none'}`);
   console.log(`[APPLICATIONS] Bridge credentials: ${bridgeConfigured() ? 'configured' : 'MISSING webhook ID or secret'}`);
   console.log(`[APPLICATIONS] Incoming webhook channels: ${bridgeChannels().join(', ')}`);
+  console.log(`[APPLICATIONS] Review destinations: moderator=${REVIEW_CHANNEL_ID}, media=${MEDIA_REVIEW_CHANNEL_ID}`);
   const founders = founderIds();
   console.log(`[APPLICATIONS] Configured founder IDs: ${founders.length} (requires at least 2 for current founder approval logic)`);
 }
