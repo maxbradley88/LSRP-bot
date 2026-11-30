@@ -1390,25 +1390,6 @@ client.once(
 
 
 
-        // Register only missing dashboard commands, without replacing any other
-        // existing guild slash commands. Enable for one restart, then disable.
-        if (process.env.LSRP_REGISTER_MISSING_DASHBOARDS === '1') {
-            try {
-                const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-                const endpoint = Routes.applicationGuildCommands(client.user.id, targetGuildId);
-                const dashboardCommands = [
-                    mainDashboard.commands.find(c => c.name === 'send-dashboard'),
-                    roleBindingSystem.command
-                ];
-                for (const slash of dashboardCommands) {
-                    await rest.post(endpoint, { body: slash.toJSON() });
-                    console.log(`[LSRP] Registered /${slash.name} without replacing other commands.`);
-                }
-            } catch (error) {
-                console.error('[LSRP] Missing dashboard command registration failed:', error);
-            }
-        }
-
         // Initialise reusable white custom icons once per LSRP guild.
         try { await require('./utils/sharedIcons').ensureIcons(client.guilds.cache.get(targetGuildId)); }
         catch (error) { console.error('[LSRP ICONS] Initialisation failed:',error); }
@@ -1452,6 +1433,8 @@ formReviewSystem.formManageCommand.toJSON(),
         } else {
             console.log('[STARTUP] Using existing slash commands; no REST registration.');
         }
+
+        formReviewSystem.diagnoseSetup();
 
         // Recover any Google Forms webhook submissions from before a bot restart.
         await formReviewSystem.recoverPending(client);
@@ -1633,10 +1616,6 @@ if (
 
 
     if (await dashboardUpdater.handleCommand(interaction)) return;
-    if (interaction.commandName === 'send-role-dashboard') {
-        await roleBindingSystem.executeDashboard(interaction);
-        return;
-    }
     if (await stickyMessages.handleCommand(interaction)) return;
 
     if (await infractionSystem.handleCommand(interaction)) return;

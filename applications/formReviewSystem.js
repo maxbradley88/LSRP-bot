@@ -126,6 +126,19 @@ function isMediaForm(recordOrName) {
   return String(name||'').trim().toLowerCase()===MEDIA_FORM_NAME.toLowerCase();
 }
 function reviewChannel(record) { return isMediaForm(record)?MEDIA_REVIEW_CHANNEL_ID:REVIEW_CHANNEL_ID; }
+// Each signed Google Form webhook may be sent through the configured queue,
+// the main applications channel, or the media applications channel.
+// Never trust channel location alone: the webhook ID and HMAC must still match.
+function bridgeChannels() {
+  return [...new Set([
+    process.env.LSRP_FORMS_QUEUE_CHANNEL_ID,
+    REVIEW_CHANNEL_ID,
+    MEDIA_REVIEW_CHANNEL_ID
+  ].filter(Boolean))];
+}
+function bridgeConfigured() {
+  return Boolean(process.env.LSRP_FORMS_WEBHOOK_ID && process.env.LSRP_FORMS_SECRET);
+}
 function reviewerRoles(record) { return isMediaForm(record)?[HEAD_MEDIA_ROLE_ID]:[FOUNDER_ROLE_ID]; }
 function canReview(interaction,record) {
   if (isMediaForm(record)) return [HEAD_MEDIA_ROLE_ID,COMMUNICATIONS_DIRECTOR_ROLE_ID].some(id=>interaction.member?.roles?.cache?.has(id));
@@ -303,8 +316,7 @@ function safeEqual(hexA,hexB) {
 async function handleIncoming(message) {
   const expectedWebhook=process.env.LSRP_FORMS_WEBHOOK_ID;
   const secret=process.env.LSRP_FORMS_SECRET;
-  const queue=process.env.LSRP_FORMS_QUEUE_CHANNEL_ID || REVIEW_CHANNEL_ID;
-  if (!expectedWebhook || !secret || !message || message.channelId!==queue) return;
+  if (!expectedWebhook || !secret || !message || !bridgeChannels().includes(message.channelId)) return;
   let shouldDelete=false;
   let imported=false;
   try {
@@ -312,9 +324,15 @@ async function handleIncoming(message) {
     // content, and attachment. Fetched backlog messages already have this data.
     if (message.partial) message=await message.fetch();
     if (message.webhookId!==expectedWebhook) return;
-    if (!message.content?.startsWith('lsrp_form_bridge')) return;
+    // Signed JSON attachment is the actual trust boundary. Some Discord
+    // installations expose empty webhook message content despite attachments.
+    const markerPresent = message.content?.startsWith('lsrp_form_bridge');
+    const signedAttachment = message.attachments?.find?.(a =>
+      ['msrp_application.json', 'lsrp_application.json'].includes(String(a.name || '').toLowerCase())
+    );
+    if (!markerPresent && !signedAttachment) return;
     shouldDelete=true;
-    const attachment=message.attachments?.first();
+    const attachment=signedAttachment || message.attachments?.first();
     if (!attachment || attachment.size>150000 || attachment.size<10) throw new Error('Missing/oversized application attachment');
     const response=await fetch(attachment.url);
     if (!response.ok) throw new Error(`Could not retrieve bridge attachment (${response.status})`);
@@ -380,14 +398,19 @@ async function handleIncoming(message) {
 async function recoverPending(client) {
   const webhook=process.env.LSRP_FORMS_WEBHOOK_ID;
   if (!webhook || !process.env.LSRP_FORMS_SECRET) return;
-  try {
-    const channel=await client.channels.fetch(process.env.LSRP_FORMS_QUEUE_CHANNEL_ID||REVIEW_CHANNEL_ID);
-    if (!channel?.messages?.fetch) return;
-    const messages=await channel.messages.fetch({limit:100});
-    for (const message of [...messages.values()].reverse()) {
-      if (message.webhookId===webhook && message.content?.startsWith('lsrp_form_bridge')) await handleIncoming(message);
-    }
-  } catch(error) {console.error('[APPLICATIONS] Bridge recovery failed:',error.message);}
+  for (const id of bridgeChannels()) {
+    try {
+      const channel=await client.channels.fetch(id);
+      if (!channel?.messages?.fetch) {
+        console.warn(`[APPLICATIONS] Cannot read bridge channel ${id}.`);
+        continue;
+      }
+      const messages=await channel.messages.fetch({limit:100});
+      for (const message of [...messages.values()].reverse()) {
+        if (message.webhookId === webhook) await handleIncoming(message);
+      }
+    } catch(error) {console.error(`[APPLICATIONS] Bridge recovery in ${id} failed:`,error.message);}
+  }
 }
 function decisionDM(record,outcome,reviewerId) {
   const accepted=outcome==='approved';
@@ -597,4 +620,12 @@ async function handleComponent(interaction) {
   return false;
 }
 
-module.exports={formManageCommand,handleCommand,handleAutocomplete,handleComponent,handleIncoming,recoverPending,getForms,updateLegacyFormLink};
+function diagnoseSetup() {
+  const forms = getForms();
+  console.log(`[APPLICATIONS] Form registrations: ${forms.map(f => `${f.name}=${f.link ? 'linked' : 'missing-link'}`).join(', ') || 'none'}`);
+  console.log(`[APPLICATIONS] Bridge credentials: ${bridgeConfigured() ? 'configured' : 'MISSING webhook ID or secret'}`);
+  console.log(`[APPLICATIONS] Incoming webhook channels: ${bridgeChannels().join(', ')}`);
+  const founders = founderIds();
+  console.log(`[APPLICATIONS] Configured founder IDs: ${founders.length} (requires at least 2 for current founder approval logic)`);
+}
+module.exports={formManageCommand,handleCommand,handleAutocomplete,handleComponent,handleIncoming,recoverPending,getForms,updateLegacyFormLink,diagnoseSetup};

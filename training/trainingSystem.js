@@ -7,6 +7,7 @@ const { SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuil
 // Public request buttons live in the trainees' channel; their submitted requests go to trainers.
 const DASHBOARD_CHANNEL = '1576083895881826365';
 const REQUESTS_CHANNEL = '1576083908129325137';
+const HOST_TRAINING_CHANNEL = '1576083905570668584';
 const RESULTS_DASHBOARD_CHANNEL = '1576083900948549805';
 const RESULTS_LOG_CHANNEL = '1576083898507599923';
 const PHASE2_GRADUATE_ROLE = '1576081478578741388';
@@ -191,8 +192,8 @@ async function handleCommand(interaction) {
       if (!fs.existsSync(BANNER) || !fs.existsSync(FOOTER)) throw new Error('Training dashboard images are missing.');
       const phase = interaction.options.getInteger('phase', true);
       const notes = interaction.options.getString('notes')?.trim() || '';
-      const channel = await interaction.guild.channels.fetch(REQUESTS_CHANNEL);
-      if (!channel || typeof channel.send !== 'function') throw new Error('Training requests channel is unavailable.');
+      const channel = await interaction.guild.channels.fetch(HOST_TRAINING_CHANNEL);
+      if (!channel || typeof channel.send !== 'function') throw new Error('Hosted training channel is unavailable.');
       const sent = await channel.send({
         components: [hostMessage({ hostId: interaction.user.id, phase, notes, claimedBy: null, guild: interaction.guild })],
         files: files(),
@@ -200,7 +201,7 @@ async function handleCommand(interaction) {
         allowedMentions: {users:[interaction.user.id],roles:[],repliedUser:false}
       });
       const data = load();
-      data.requests[sent.id] = {kind:'host', hostId:interaction.user.id, phase, notes, claimedBy:null, createdAt:Date.now()};
+      data.requests[sent.id] = {kind:'host', hostId:interaction.user.id, phase, notes, claimedBy:null, channelId:HOST_TRAINING_CHANNEL, createdAt:Date.now()};
       save(data);
       await ephemeral(interaction, `Training posted: ${sent.url}`);
     } catch(e) {
@@ -325,7 +326,7 @@ async function handleComponent(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const member = await interaction.guild.members.fetch(interaction.user.id);
     if (hostClaimMatch) {
-      if (interaction.channelId !== REQUESTS_CHANNEL) throw new Error('This is not the training requests channel.');
+      if (interaction.channelId !== HOST_TRAINING_CHANNEL && interaction.channelId !== REQUESTS_CHANNEL) throw new Error('This is not the hosted training channel.');
       if (!member.roles.cache.has(TRAINEE_ROLE) || !member.roles.cache.has(PHASES[phase - 1])) throw new Error(`You need the trainee and Phase ${phase} roles to claim this session.`);
     } else {
       if (interaction.channelId !== REQUESTS_CHANNEL) throw new Error('This is not the training requests channel.');
@@ -464,7 +465,7 @@ async function confirmUnclaim(interaction, messageId) {
     if (!claim || claim[0] !== messageId) throw new Error('This is no longer your active claim.');
     const record = data.requests[messageId];
     if (!record || record.completedAt) throw new Error('Results have already been published.');
-    const channelId = REQUESTS_CHANNEL;
+    const channelId = record.channelId || REQUESTS_CHANNEL;
     const channel = await interaction.guild.channels.fetch(channelId);
     if (!channel?.messages?.fetch) throw new Error('Could not access the original training message.');
     let reopened = false;
@@ -599,7 +600,7 @@ async function synchronizeLegacyResets(client) {
       const guildId = process.env.DISCORD_GUILD_ID || client.guilds.cache.first()?.id;
       if (!guildId) throw new Error('Cannot locate the LSRP guild for claim reset.');
       const guild = await client.guilds.fetch(guildId);
-      const channel = await guild.channels.fetch(REQUESTS_CHANNEL);
+      const channel = await guild.channels.fetch(record.channelId || REQUESTS_CHANNEL);
       const original = await channel.messages.fetch(messageId);
       await original.edit({
         components: record.kind === 'host'
