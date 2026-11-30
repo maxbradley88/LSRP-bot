@@ -3,7 +3,7 @@ const { MessageFlags } = require('discord.js');
 
 // LSRP Staff Roles
 const FOUNDERSHIP_ROLE_ID = '1576081558383886480';
-const SESSION_CONTROL_ROLE_ID = '1576081521595645952';
+const SESSION_CONTROL_ROLE_ID = '1576081458295210024';
 const EVENT_TEAM_ROLE_ID = '1576081410945450185';
 const GIVEAWAY_MANAGER_ROLE_ID = '1576081409628708915';
 const MANAGEMENT_ROLE_ID = '1576081521595645952';
@@ -14,9 +14,6 @@ const STAFF_TRAINER_ROLE_ID = '1576081470718738475';
 
 const commandPermissions = {
     'update-server-dashboards': [FOUNDERSHIP_ROLE_ID],
-    'send-dashboard': [FOUNDERSHIP_ROLE_ID],
-    'send-role-dashboard': [FOUNDERSHIP_ROLE_ID, '1576081559998431375'],
-    'send-staff-dashboard': [FOUNDERSHIP_ROLE_ID],
     'sticky-message': [FOUNDERSHIP_ROLE_ID],
     'set-session-times': [FOUNDERSHIP_ROLE_ID],
     'reaction-role-message': [FOUNDERSHIP_ROLE_ID],

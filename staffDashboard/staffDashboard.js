@@ -1,5 +1,5 @@
-const sharedIcons = require('../utils/sharedIcons');
 'use strict';
+const sharedIcons = require('../utils/sharedIcons');
 const fs = require('node:fs');
 const path = require('node:path');
 const {SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, AttachmentBuilder, MessageFlags} = require('discord.js');
@@ -8,9 +8,9 @@ const CHANNEL_ID = '1576083824670937129';
 const DATA_PATH = path.join(__dirname, 'staffGuides.json');
 const BANNER = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER = path.join(__dirname, '..', 'images', 'image.png');
-const BUTTON_1 = 'https://www.roblox.com/share/g/621010341';
-const BUTTON_2 = 'https://melon.ly/join/UNWVBJ';
-const MENU_ID = 'msrp_staff_guides';
+const BUTTON_1 = 'https://www.roblox.com/share/g/11023180';
+const BUTTON_2 = 'https://melon.ly/join/LMNVJB';
+const MENU_ID = 'lsrp_staff_guides';
 
 const commands = [
   new SlashCommandBuilder().setName('send-staff-dashboard').setDescription('Post or refresh the staff information dashboard.'),
@@ -41,12 +41,12 @@ function emoji(guild,name,fallback) {
   return e ? `<${e.animated?'a':''}:${e.name}:${e.id}>` : fallback;
 }
 function layout(guild,guides) {
-  const people=sharedIcons.findIcon(guild,'msrp_event_people');
-  const chain=sharedIcons.findIcon(guild,'msrp_chain');
+  const people=sharedIcons.emojiData(guild,'people');
+  const chain=sharedIcons.emojiData(guild,'link');
   const whiteGroup=new ButtonBuilder().setLabel('Whitelisted Group').setStyle(ButtonStyle.Link).setURL(BUTTON_1);
-  if (people) whiteGroup.setEmoji(sharedIcons.emojiData(guild,'people'));
+  if (people) whiteGroup.setEmoji(people);
   const melony=new ButtonBuilder().setLabel('Melony Dashboard').setStyle(ButtonStyle.Link).setURL(BUTTON_2);
-  if (chain) melony.setEmoji(sharedIcons.emojiData(guild,'link'));
+  if (chain) melony.setEmoji(chain);
   const links=new ActionRowBuilder().addComponents(whiteGroup,melony);
   const menu=new StringSelectMenuBuilder().setCustomId(MENU_ID).setPlaceholder('Guides')
     .addOptions(guides.length ? guides.map((g,i)=>new StringSelectMenuOptionBuilder().setLabel(g.name.slice(0,100)).setValue(String(i))) : [new StringSelectMenuOptionBuilder().setLabel('No guides available yet').setValue('empty')]);

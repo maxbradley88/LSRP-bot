@@ -13,7 +13,7 @@ module.exports = {
     ],
 
     // Role allowed to run session control commands.
-    sessionControlRoleId: '1576081521595645952',
+    sessionControlRoleId: '1576081458295210024',
 
     // General staff role.
     staffRoleId: '1576081472035491954',

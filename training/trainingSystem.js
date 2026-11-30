@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, AttachmentBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
 
-const DASHBOARD_CHANNEL = '1576083908129325137';
-const REQUESTS_CHANNEL = '1576083895881826365';
+// Public request buttons live in the trainees' channel; their submitted requests go to trainers.
+const DASHBOARD_CHANNEL = '1576083895881826365';
+const REQUESTS_CHANNEL = '1576083908129325137';
 const RESULTS_DASHBOARD_CHANNEL = '1576083900948549805';
 const RESULTS_LOG_CHANNEL = '1576083898507599923';
 const PHASE2_GRADUATE_ROLE = '1576081478578741388';
@@ -190,8 +191,8 @@ async function handleCommand(interaction) {
       if (!fs.existsSync(BANNER) || !fs.existsSync(FOOTER)) throw new Error('Training dashboard images are missing.');
       const phase = interaction.options.getInteger('phase', true);
       const notes = interaction.options.getString('notes')?.trim() || '';
-      const channel = await interaction.guild.channels.fetch(DASHBOARD_CHANNEL);
-      if (!channel || typeof channel.send !== 'function') throw new Error('Training dashboard channel is unavailable.');
+      const channel = await interaction.guild.channels.fetch(REQUESTS_CHANNEL);
+      if (!channel || typeof channel.send !== 'function') throw new Error('Training requests channel is unavailable.');
       const sent = await channel.send({
         components: [hostMessage({ hostId: interaction.user.id, phase, notes, claimedBy: null, guild: interaction.guild })],
         files: files(),
@@ -249,8 +250,10 @@ async function handleCommand(interaction) {
     }
     // Persist just the dashboard ID; preserve requests and cooldowns.
     if (data.dashboardId !== existing.id) {
+      const previousId = data.dashboardId;
       data.dashboardId = existing.id;
       save(data);
+      await removeMovedRequestDashboard(interaction.guild, previousId, existing.id);
     }
     await ephemeral(interaction, `Training request dashboard ready: ${existing.url}`);
   } catch (e) {
@@ -322,7 +325,7 @@ async function handleComponent(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const member = await interaction.guild.members.fetch(interaction.user.id);
     if (hostClaimMatch) {
-      if (interaction.channelId !== DASHBOARD_CHANNEL) throw new Error('This is not the training dashboard channel.');
+      if (interaction.channelId !== REQUESTS_CHANNEL) throw new Error('This is not the training requests channel.');
       if (!member.roles.cache.has(TRAINEE_ROLE) || !member.roles.cache.has(PHASES[phase - 1])) throw new Error(`You need the trainee and Phase ${phase} roles to claim this session.`);
     } else {
       if (interaction.channelId !== REQUESTS_CHANNEL) throw new Error('This is not the training requests channel.');
@@ -461,7 +464,7 @@ async function confirmUnclaim(interaction, messageId) {
     if (!claim || claim[0] !== messageId) throw new Error('This is no longer your active claim.');
     const record = data.requests[messageId];
     if (!record || record.completedAt) throw new Error('Results have already been published.');
-    const channelId = record.kind === 'host' ? DASHBOARD_CHANNEL : REQUESTS_CHANNEL;
+    const channelId = REQUESTS_CHANNEL;
     const channel = await interaction.guild.channels.fetch(channelId);
     if (!channel?.messages?.fetch) throw new Error('Could not access the original training message.');
     let reopened = false;
@@ -596,7 +599,7 @@ async function synchronizeLegacyResets(client) {
       const guildId = process.env.DISCORD_GUILD_ID || client.guilds.cache.first()?.id;
       if (!guildId) throw new Error('Cannot locate the LSRP guild for claim reset.');
       const guild = await client.guilds.fetch(guildId);
-      const channel = await guild.channels.fetch(record.kind === 'host' ? DASHBOARD_CHANNEL : REQUESTS_CHANNEL);
+      const channel = await guild.channels.fetch(REQUESTS_CHANNEL);
       const original = await channel.messages.fetch(messageId);
       await original.edit({
         components: record.kind === 'host'
@@ -634,6 +637,22 @@ function registerAnnouncements(client) {
 }
 
 // Bulk refresh safely recreates training dashboards within the configured LSRP channels.
+// Remove the old request dashboard from the trainers' channel only after a new
+// dashboard has been successfully posted in the correct trainee channel.
+async function removeMovedRequestDashboard(guild, previousId, currentId) {
+  if (!previousId || previousId === currentId) return;
+  try {
+    const oldChannel = await guild.channels.fetch(REQUESTS_CHANNEL).catch(() => null);
+    if (!oldChannel?.messages?.fetch) return;
+    const message = await oldChannel.messages.fetch(previousId).catch(() => null);
+    if (message?.author?.id !== guild.client.user.id) return;
+    const components = JSON.stringify(message.components?.map(c => c.toJSON?.() || c) || []);
+    if (components.includes('msrp_training_request_')) await message.delete();
+  } catch (error) {
+    console.warn('[TRAINING] Could not remove old request dashboard:', error?.message || error);
+  }
+}
+
 async function refreshForBulk(guild) {
   const targets = [
     { name: 'Training Requests', channelId: DASHBOARD_CHANNEL, key: 'dashboardId', build: () => dashboard(guild) },
@@ -660,8 +679,12 @@ async function refreshForBulk(guild) {
       } else {
         message = await channel.send(payload);
       }
+      const previousId = data[target.key];
       data[target.key] = message.id;
       save(data);
+      if (target.key === 'dashboardId' && !existing) {
+        await removeMovedRequestDashboard(guild, previousId, message.id);
+      }
       outcomes.push({name:target.name, action:existing?'updated':'created', url:message.url});
     } catch (error) {
       outcomes.push({name:target.name, action:'failed', reason:String(error?.message || error).slice(0,160)});
