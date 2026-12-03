@@ -1,47 +1,90 @@
 'use strict';
 
 const {
-  PermissionFlagsBits, MessageFlags,
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder,
-  MediaGalleryBuilder, MediaGalleryItemBuilder,
+  PermissionFlagsBits,
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
 } = require('discord.js');
 
+// Preserve the regular LSRP announcement relay channels.
 const ANNOUNCEMENTS_CHANNEL_IDS = new Set([
-  '1576083700427391159', // Main announcements
-  '1576174334693740734', // Media notices
+  '1576083700427391159', // General announcements
+  '1576174334693740734', // Media announcements
 ]);
-const MEDIA_ONLY_CHANNEL_ID = '1576174334693740734';
 
-// Accept exactly one uploaded image or video per message. No URLs, captions,
-// miscellaneous files, stickers, or multi-attachment messages.
-const MEDIA_EXT = /\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov)$/i;
-const MEDIA_TYPES = /^(?:image|video)\//i;
+// Liberty: exactly one still image, no message text or other content.
+const LIBERTY_CHANNEL_ID = '1576083789321347136';
+const LIBERTY_POST_ROLES = new Set([
+  '1576081491010527292',
+  '1576081521595645952',
+  '1576081558383886480',
+]);
 
-async function rejectMedia(message) {
-  await message.delete().catch(error => console.error('[MEDIA CHANNEL] Could not remove invalid post:', error));
-  await message.author.send(
-    'Your post in the media channel was removed. Please upload exactly one image or video per message, with no links, captions, or other attachments.'
-  ).catch(() => {});
+const STILL_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/heic',
+  'image/heif',
+]);
+const STILL_IMAGE_EXT = /\.(png|jpe?g|webp|avif|heic|heif)$/i;
+
+function hasLibertyPostingRole(member) {
+  return member?.roles?.cache?.some(role => LIBERTY_POST_ROLES.has(role.id)) || false;
 }
 
-async function repostMedia(message) {
-  const attachments = [...message.attachments.values()];
-  const noText = !message.content?.trim();
-  const oneAttachment = attachments.length === 1;
-  const noOtherMedia = !message.stickers?.size;
-  const attachment = attachments[0];
-  // Require a recognised media MIME type or filename extension, and do not
-  // let a non-media MIME type pass merely because its filename looks like an image.
-  const contentType = attachment?.contentType || '';
-  const validType = MEDIA_TYPES.test(contentType) ||
-    (!contentType && MEDIA_EXT.test(attachment?.name || ''));
+function isStillImage(attachment) {
+  if (!attachment) return false;
+  const mime = String(attachment.contentType || '').split(';')[0].toLowerCase();
+  if (mime) return STILL_IMAGE_MIMES.has(mime);
+  return STILL_IMAGE_EXT.test(attachment.name || '');
+}
 
-  if (!noText || !oneAttachment || !noOtherMedia || !validType) {
-    await rejectMedia(message);
+async function rejectLibertyPost(message, reason) {
+  try {
+    await message.delete();
+  } catch (error) {
+    console.error('[LIBERTY] Could not delete invalid upload:', error);
+  }
+  await message.author.send(`Your post in <#${LIBERTY_CHANNEL_ID}> was removed. ${reason}`)
+    .catch(() => {});
+}
+
+async function repostLibertyImage(message) {
+  const member = message.member ||
+    await message.guild.members.fetch(message.author.id).catch(() => null);
+
+  if (!hasLibertyPostingRole(member)) {
+    await rejectLibertyPost(message, 'Only authorised Liberty staff can post in that channel.');
     return;
   }
 
-  const filename = `media-${message.id}-${(attachment.name || 'upload').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 75)}`;
+  const attachments = [...message.attachments.values()];
+  const valid =
+    !message.content?.trim() &&
+    attachments.length === 1 &&
+    isStillImage(attachments[0]) &&
+    !message.stickers?.size &&
+    !message.embeds?.length &&
+    !message.poll;
+
+  if (!valid) {
+    await rejectLibertyPost(
+      message,
+      'Please upload **exactly one still photo**, with **no text, links, GIFs, videos, stickers, or additional attachments**.'
+    );
+    return;
+  }
+
+  const photo = attachments[0];
+  const extension = (photo.name || '').match(/\.(png|jpe?g|webp|avif|heic|heif)$/i)?.[0]?.toLowerCase() || '.png';
+  const filename = `liberty-${message.id}${extension}`;
+
   const container = new ContainerBuilder()
     .addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(
@@ -53,50 +96,59 @@ async function repostMedia(message) {
       new TextDisplayBuilder().setContent(`-# Credits: <@${message.author.id}>`)
     );
 
-  // If sending fails, keep the original upload rather than losing the media.
+  // Only delete the original once the replacement is posted successfully.
   await message.channel.send({
     components: [container],
-    files: [{ attachment: attachment.url, name: filename }],
+    files: [{ attachment: photo.url, name: filename }],
     flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { users: [message.author.id], roles: [], repliedUser: false },
+    allowedMentions: { parse: [], repliedUser: false },
   });
-  await message.delete().catch(error => console.error('[MEDIA CHANNEL] Reposted but original could not be deleted:', error));
+  await message.delete().catch(error =>
+    console.error('[LIBERTY] Reposted image, but could not remove original:', error)
+  );
+}
+
+async function repostAnnouncement(message) {
+  const files = [...message.attachments.values()].map(attachment => ({
+    attachment: attachment.url,
+    name: attachment.name || undefined,
+    description: attachment.description || undefined,
+  }));
+  const stickers = [...message.stickers.values()].map(sticker => sticker.id).filter(Boolean);
+  const payload = {
+    allowedMentions: { parse: ['users', 'roles', 'everyone'], repliedUser: false },
+  };
+  if (message.content?.length) payload.content = message.content;
+  if (files.length) payload.files = files;
+  if (stickers.length) payload.stickers = stickers;
+  if (!payload.content && !payload.files && !payload.stickers) return;
+
+  await message.channel.send(payload);
+  await message.delete().catch(error =>
+    console.error('[ANNOUNCEMENT RELAY] Reposted but could not delete original:', error)
+  );
 }
 
 module.exports = function registerAnnouncementRelay(client) {
   client.on('messageCreate', async message => {
     if (!message?.guild || message.author?.bot || message.webhookId) return;
     if (!message.channel?.isTextBased?.()) return;
-    if (message.channelId !== MEDIA_ONLY_CHANNEL_ID && !ANNOUNCEMENTS_CHANNEL_IDS.has(message.channelId)) return;
+
+    const liberty = message.channelId === LIBERTY_CHANNEL_ID;
+    if (!liberty && !ANNOUNCEMENTS_CHANNEL_IDS.has(message.channelId)) return;
 
     try {
       const me = message.guild.members.me || await message.guild.members.fetchMe();
       const permissions = message.channel.permissionsFor(me);
-      const needed = [PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages];
-      if (message.channelId === MEDIA_ONLY_CHANNEL_ID) needed.push(PermissionFlagsBits.AttachFiles);
-      if (!permissions || !needed.every(p => permissions.has(p))) {
-        console.error(`[ANNOUNCEMENT RELAY] Missing permissions in channel ${message.channelId}`);
-        return;
-      }
-      if (message.channelId === MEDIA_ONLY_CHANNEL_ID) {
-        await repostMedia(message);
+      const needed = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages];
+      if (liberty) needed.push(PermissionFlagsBits.AttachFiles);
+      if (!permissions || !needed.every(permission => permissions.has(permission))) {
+        console.error(`[ANNOUNCEMENT RELAY] Missing bot permissions in channel ${message.channelId}`);
         return;
       }
 
-      // Preserve the behaviour of the existing announcement channels.
-      const files = [...message.attachments.values()].map(attachment => ({
-        attachment: attachment.url,
-        name: attachment.name || undefined,
-        description: attachment.description || undefined,
-      }));
-      const stickers = [...message.stickers.values()].map(sticker => sticker.id).filter(Boolean);
-      const payload = { allowedMentions: { parse: ['users', 'roles', 'everyone'], repliedUser: false } };
-      if (message.content?.length) payload.content = message.content;
-      if (files.length) payload.files = files;
-      if (stickers.length) payload.stickers = stickers;
-      if (!payload.content && !payload.files && !payload.stickers) return;
-      await message.channel.send(payload);
-      await message.delete().catch(error => console.error('[ANNOUNCEMENT RELAY] Could not delete original:', error));
+      if (liberty) await repostLibertyImage(message);
+      else await repostAnnouncement(message);
     } catch (error) {
       console.error('[ANNOUNCEMENT RELAY ERROR]', error);
     }
