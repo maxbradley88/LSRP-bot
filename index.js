@@ -105,6 +105,7 @@ const staffDashboard = require('./staffDashboard/staffDashboard');
 const resignationSystem = require('./resignations/resignationSystem');
 const trainingSystem = require('./training/trainingSystem');
 const formReviewSystem = require('./applications/formReviewSystem');
+const suggestions = require('./suggestions/suggestionSystem');
 const gameReports = require('./gameReports/gameReports');
 
 
@@ -148,6 +149,7 @@ require('./messages/sendMessage')(client);
 require('./announcements/announcementRelay')(client);
 stickyMessages.register(client);
 trainingSystem.registerAnnouncements(client);
+suggestions.register(client);
 gameReports.register(client);
 
 const activeClaimChannels = new Set();
@@ -1581,6 +1583,7 @@ client.on(
             if (await mediaSystem.handleComponent(interaction)) return;
             if (await staffDashboard.handleComponent(interaction)) return;
             if (await trainingSystem.handleComponent(interaction)) return;
+            if (await suggestions.handleComponent(interaction)) return;
             if (await gameReports.handleComponent(interaction)) return;
             if (interaction.isAutocomplete() && await infractionSystem.handleAutocomplete(interaction)) return;
 
