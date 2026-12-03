@@ -5,7 +5,7 @@ const {ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags} = r
 const {getState} = require('../sessions/sessionState');
 
 const GUILD_ID = '1576074104279273542';
-const THREAD_ID = '1577944714072690729';
+const THREAD_ID = '1577979033268789359';
 const PARENT_ID = '1576083693506793533';
 const FILE = path.join(__dirname, 'sessionChat.runtime.json');
 const POLL_MS = 5000;
@@ -59,6 +59,9 @@ async function removeAllMessages(thread) {
     if (!messages.size) break;
     before = messages.last().id;
     for (const message of messages.values()) {
+      // CRITICAL: A Discord forum post's starter message has the same ID as its thread.
+      // Deleting that message deletes the entire forum post/thread. NEVER delete it.
+      if (message.id === thread.id) continue;
       try { await message.delete(); deleted++; } catch (error) {
         failed++;
         console.warn('[SESSION CHAT] Failed to remove message', message.id, error.message);
@@ -77,9 +80,9 @@ async function lock(thread, {clear = false} = {}) {
   await removeIfPresent(thread, saved.lockedMessageId);
   const message = await thread.send(LOCKED);
   await thread.setLocked(true, 'Session inactive');
-  await thread.setArchived(true, 'Session inactive');
+  // Keep the forum thread visible. Lock it, but do NOT archive or delete it.
   write({mode:'locked',lockedMessageId: message.id,activeMessageId:null});
-  console.log('[SESSION CHAT] Locked and archived', THREAD_ID);
+  console.log('[SESSION CHAT] Locked (thread preserved)', THREAD_ID);
 }
 async function unlock(thread) {
   await thread.setLocked(false, 'Session active');
@@ -109,7 +112,7 @@ async function sync({startup = false} = {}) {
     if (startup && saved.mode === 'active' && !thread.locked && !thread.archived) return;
     await unlock(thread);
   } else {
-    if (startup && saved.mode === 'locked' && thread.locked && thread.archived) return;
+    if (startup && saved.mode === 'locked' && thread.locked && !thread.archived) return;
     await lock(thread, {clear: justStopped});
   }
 }
