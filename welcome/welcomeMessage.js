@@ -9,8 +9,8 @@ const {
     TextDisplayBuilder
 } = require('discord.js');
 
-const WELCOME_CHANNEL_ID = '1576083743381258261';
-const VERIFY_URL = `https://discord.com/channels/${process.env.DISCORD_GUILD_ID || '1576074104279273542'}/${process.env.LSRP_VERIFY_CHANNEL_ID || '1576083677383757875'}`;
+const WELCOME_CHANNEL_ID = '1579092302410809396';
+const VERIFY_URL = `https://discord.com/channels/${process.env.DISCORD_GUILD_ID || '1579092298921152603'}/${process.env.LSRP_VERIFY_CHANNEL_ID || '1579092301119094784'}`;
 const IMAGE_PATH = path.join(__dirname, '..', 'images', 'image.png');
 
 async function sendWelcomeMessage(member) {

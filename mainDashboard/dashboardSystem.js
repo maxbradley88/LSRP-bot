@@ -1126,12 +1126,12 @@ async function handleInteraction(interaction) {
 async function refreshForBulk(guild) {
     const data = loadData();
     const { channelId: savedChannelId, messageId } = data.dashboard || {};
-    const channelId = process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID || '1576083683604041948';
+    const channelId = process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID || '1579092301119094786';
     if (!channelId) return { action: 'skipped', reason: 'No saved Information Dashboard channel. Set LSRP_MAIN_DASHBOARD_CHANNEL_ID once to initialise.' };
     let channel = await guild.channels.fetch(channelId).catch(() => null);
     if (!channel || channel.guildId !== guild.id) {
         // A saved dashboard channel from MSRP must never be reused in LSRP.
-        const overrideId = process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID || '1576083683604041948';
+        const overrideId = process.env.LSRP_MAIN_DASHBOARD_CHANNEL_ID || '1579092301119094786';
         channel = overrideId ? await guild.channels.fetch(overrideId).catch(() => null) : null;
         if (!channel || channel.guildId !== guild.id) return {action:'skipped',reason:'No valid LSRP Information Dashboard channel. Set LSRP_MAIN_DASHBOARD_CHANNEL_ID on bot-hosting.net.'};
     }

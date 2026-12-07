@@ -8,7 +8,7 @@ const {
 } = require('discord.js');
 const sharedIcons = require('../utils/sharedIcons');
 
-const GUILD_ID = '1576074104279273542';
+const GUILD_ID = '1579092298921152603';
 const FORUM_ID = '1576083749014216914';
 const TAG_NEW = '1577969399195893853';
 const TAG_TRENDING = '1577969644709355660';

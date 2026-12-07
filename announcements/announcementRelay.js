@@ -12,16 +12,16 @@ const {
 
 // Preserve the regular LSRP announcement relay channels.
 const ANNOUNCEMENTS_CHANNEL_IDS = new Set([
-  '1576083700427391159', // General announcements
-  '1576174334693740734', // Media announcements
+  (process.env.LSRP_TRANSFER_PUBLIC_ANNOUNCEMENTS || '0'), // General announcements
+  (process.env.LSRP_TRANSFER_MEDIA_NOTICES || '0'), // Media announcements
 ]);
 
 // Liberty: exactly one still image, no message text or other content.
-const LIBERTY_CHANNEL_ID = '1576083789321347136';
+const LIBERTY_CHANNEL_ID = '1579092303174176934';
 const LIBERTY_POST_ROLES = new Set([
-  '1576081491010527292',
-  '1576081521595645952',
-  '1576081558383886480',
+  '1579092299068215361',
+  '1579092299118420134',
+  '1579092299118420140',
 ]);
 
 const STILL_IMAGE_MIMES = new Set([

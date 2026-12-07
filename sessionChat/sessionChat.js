@@ -4,9 +4,9 @@ const path = require('node:path');
 const {ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags} = require('discord.js');
 const {getState} = require('../sessions/sessionState');
 
-const GUILD_ID = '1576074104279273542';
-const THREAD_ID = '1577979033268789359';
-const PARENT_ID = '1576083693506793533';
+const GUILD_ID = '1579092298921152603';
+const THREAD_ID = (process.env.LSRP_TRANSFER_SESSION_THREAD || '0');
+const PARENT_ID = '1579092301119094788';
 const FILE = path.join(__dirname, 'sessionChat.runtime.json');
 const POLL_MS = 5000;
 let clientRef;
@@ -121,7 +121,7 @@ function queueSync(opts) {
   return task;
 }
 function register(client) {
-  if (clientRef) return;
+  if (clientRef || THREAD_ID === '0') return;
   clientRef = client;
   client.once('clientReady', () => {
     void queueSync({startup:true});

@@ -9,9 +9,9 @@ const {
  ButtonBuilder,ButtonStyle,ModalBuilder,LabelBuilder,TextInputBuilder,
  TextInputStyle,StringSelectMenuBuilder,UserSelectMenuBuilder,FileUploadBuilder
 }=require('discord.js');
-const PROJECT_CHANNEL='1576083802822807706';
-const APPROVAL_CHANNEL='1576083807667364000';
-const ROLES={head:'1576081496597598378',senior:'1576081494835724298',member:'1576081492705022086',trial:'1576081492050706532',founder:'1576081558383886480'};
+const PROJECT_CHANNEL='1579092303174176936';
+const APPROVAL_CHANNEL='1579092303174176937';
+const ROLES={head:'1579092299068215365',senior:'1579092299068215364',member:'1579092299068215363',trial:'1579092299068215362',founder:'1579092299118420140'};
 const TYPES=['Video Script','Video Editing','Video (Final Submission)','Image (Logo/Banner)','Image (In-Game Media)','Other'];
 const FILE=path.join(__dirname,'mediaProjects.runtime.json');
 const BANNER=path.join(__dirname,'..','images','ticket-dashboard.png');

@@ -3,13 +3,13 @@
 const { PermissionFlagsBits } = require('discord.js');
 const { logMessageCommand } = require('../utils/commandLogger');
 
-const ALLOWED_ROLE_ID = '1576081558383886480'; // LSRP Foundership
+const ALLOWED_ROLE_ID = '1579092299118420140'; // LSRP Foundership
 const PREFIX = '!post';
 
 module.exports = function setupSendMessage(client) {
     client.on('messageCreate', async message => {
         if (!message.guild || message.author.bot || !message.content) return;
-        if (message.guild.id !== '1576074104279273542') return;
+        if (message.guild.id !== '1579092298921152603') return;
 
         // Match !post on its own, or !post followed by whitespace.
         // Do not intercept messages beginning with e.g. !poster.

@@ -460,7 +460,7 @@ async function refreshForBulk(client) {
     const state = getState();
     const channelId = process.env.LSRP_SESSION_DASHBOARD_CHANNEL_ID || sessionConfig.sessionChannelId;
     if (!channelId) return {action:'skipped',reason:'No saved Session Dashboard channel; set LSRP_SESSION_DASHBOARD_CHANNEL_ID once to initialise.'};
-    const guild = client.guilds.cache.get('1576074104279273542');
+    const guild = client.guilds.cache.get('1579092298921152603');
     const channel = await guild?.channels.fetch(channelId).catch(error => { throw new Error(`Cannot access LSRP session channel ${channelId}: ${error.message}`); });
     if (channel?.guildId !== process.env.DISCORD_GUILD_ID) throw new Error(`Session dashboard channel ${channelId} is not in the LSRP guild.`);
     if (!channel || typeof channel.send !== 'function') throw new Error('Saved session channel unavailable.');

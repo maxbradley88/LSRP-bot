@@ -90,8 +90,8 @@ function uniqueIds(values) {
     return [...new Set((values || []).map(String).filter(Boolean))];
 }
 
-const ROLE_BINDING_ACCESS_ROLE_ID = '1576081559998431375';
-const FOUNDER_ROLE_ID = '1576081558383886480';
+const ROLE_BINDING_ACCESS_ROLE_ID = '1579092299130863806';
+const FOUNDER_ROLE_ID = '1579092299118420140';
 
 function canManage(interaction) {
     const roles = interaction.member?.roles;
@@ -1447,7 +1447,7 @@ async function handleGuildRoleDelete(role, client) {
 
 async function refreshForBulk(guild) {
     const config = loadConfig();
-    const channelId = process.env.LSRP_ROLE_DASHBOARD_CHANNEL_ID || '1576083885144547358';
+    const channelId = process.env.LSRP_ROLE_DASHBOARD_CHANNEL_ID || '1579092305753936043';
     if (!channelId) {
         return {action:'skipped',reason:'No saved Role Binding Dashboard channel; set LSRP_ROLE_DASHBOARD_CHANNEL_ID once to initialise.'};
     }

@@ -7,10 +7,10 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, ThumbnailBuilder, AttachmentBuilder, MessageFlags
 } = require('discord.js');
 
-const LOG_CHANNEL_ID = '1576083843385921676';
+const LOG_CHANNEL_ID = '1579092303174176931';
 const LEVEL_ROLES = [
-  '1576081414489636995', '1576081415529828442', '1576081416637124758',
-  '1576081417450819677', '1576081419422269531', '1576081420600873030'
+  '1579092298921152611', '1579092298921152612', '1579092298946576484',
+  '1579092298946576485', '1579092298946576486', '1579092298946576487'
 ];
 const LEVEL_LABELS = ['Warning 1', 'Warning 2', 'Warning 3', 'Strike 1', 'Strike 2', 'Strike 3'];
 const DATA_FILE = path.join(__dirname, 'infractions.json');

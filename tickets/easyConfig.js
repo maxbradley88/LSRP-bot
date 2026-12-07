@@ -68,21 +68,21 @@ module.exports = {
 
 
     // SERVER CHANNELS
-    communitySupportChannelId: '1576083761567633578',
-    dashboardChannelId: '1576083688997789877',
-    transcriptChannelId: '1576083948210094120',
+    communitySupportChannelId: '1579092302410809399',
+    dashboardChannelId: '1579092301119094787',
+    transcriptChannelId: '1579092306168909977',
 
 
     // TICKET CATEGORIES
-    supportCategoryId: '1576083668634443960',
-    seniorCategoryId: '1576083671038042354',
-    reportsAppealsCategoryId: '1576083673286049882',
+    supportCategoryId: '1579092306168909978',
+    seniorCategoryId: '1579092306168909979',
+    reportsAppealsCategoryId: '1579092306168909980',
 
 
     // STAFF ROLES
-    supportStaffRoleId: '1576081484551295150',
-    seniorSupportStaffRoleId: '1576081486371750200',
-    reportsAppealsRoleId: '1576081487449686169',
+    supportStaffRoleId: '1579092299013554325',
+    seniorSupportStaffRoleId: '1579092299068215357',
+    reportsAppealsRoleId: '1579092299068215358',
 
 
     // ==========================================
@@ -96,7 +96,7 @@ module.exports = {
             icon: 'circle-help',
             description: 'Get help with a general question or issue.',
             category: 1,
-            roleId: '1576081484551295150',
+            roleId: '1579092299013554325',
             buttonColor: 'Primary',
 
             questions: [
@@ -132,7 +132,7 @@ module.exports = {
             icon: 'arrow-up-circle',
             description: 'Request assistance from a member of Senior Support Staff.',
             category: 2,
-            roleId: '1576081486371750200',
+            roleId: '1579092299068215357',
             buttonColor: 'Secondary',
 
             questions: [
@@ -168,7 +168,7 @@ module.exports = {
             icon: 'triangle-alert',
             description: 'Report a user with evidence of rule-breaking.',
             category: 3,
-            roleId: '1576081487449686169',
+            roleId: '1579092299068215358',
             buttonColor: 'Danger',
 
             questions: [
@@ -220,7 +220,7 @@ module.exports = {
             icon: 'clipboard-list',
             description: 'Submit an appeal for incorrect moderation.',
             category: 3,
-            roleId: '1576081487449686169',
+            roleId: '1579092299068215358',
             buttonColor: 'Success',
 
             questions: [
@@ -272,7 +272,7 @@ module.exports = {
             icon: 'ellipsis',
             description: 'Get support for other requests.',
             category: 1,
-            roleId: '1576081484551295150',
+            roleId: '1579092299013554325',
             buttonColor: 'Secondary',
 
             questions: [

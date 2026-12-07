@@ -8,8 +8,8 @@ const staff = require('../staffDashboard/staffDashboard');
 const training = require('../training/trainingSystem');
 const media = require('../media/mediaSystem');
 
-const FOUNDER_ROLE = '1576081558383886480';
-const ROLE_BINDING_MANAGER = '1576081559998431375';
+const FOUNDER_ROLE = '1579092299118420140';
+const ROLE_BINDING_MANAGER = '1579092299130863806';
 const command = new SlashCommandBuilder()
  .setName('update-server-dashboards')
  .setDescription('Refresh every existing LSRP server dashboard. Foundership only.');
@@ -19,7 +19,7 @@ async function handleCommand(interaction) {
  if (!interaction.isChatInputCommand() || interaction.commandName !== command.name) return false;
  // Defence in depth: ensure Foundership even if this handler is invoked outside index.js.
  const member = interaction.guild && await interaction.guild.members.fetch(interaction.user.id).catch(()=>null);
- if (!member?.roles.cache.has('1576081558383886480') && !interaction.memberPermissions?.has('Administrator')) {
+ if (!member?.roles.cache.has('1579092299118420140') && !interaction.memberPermissions?.has('Administrator')) {
   await interaction.reply({content:'Foundership permission required.',flags:MessageFlags.Ephemeral});
   return true;
  }

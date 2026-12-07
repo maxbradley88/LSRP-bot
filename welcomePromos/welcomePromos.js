@@ -2,8 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags} = require('discord.js');
-const GUILD_ID = '1576074104279273542';
-const CHANNEL_ID = '1576083743381258261';
+const GUILD_ID = '1579092298921152603';
+const CHANNEL_ID = '1579092302410809396';
 const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeo8f_bGO7E0qBetFPXsFaXXCDMOOWpFFAG36pWIIMkgqJTRg/viewform?usp=send_form';
 const RUNTIME = path.join(__dirname, 'welcomePromos.runtime.json');
 const INTERVAL = 15;

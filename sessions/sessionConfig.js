@@ -1,22 +1,22 @@
 
 module.exports = {
     // Channel used for all session vote/start announcements.
-    announcementChannelId: '1576083693506793533',
-    sessionChannelId: '1576083693506793533',
+    announcementChannelId: '1579092301119094788',
+    sessionChannelId: '1579092301119094788',
 
     // Session Ping role + @here (handled by sessionVote.js).
     pingRoleIds: [
-        '1576081429706580120'
+        '1579092298967285792'
     ],
     announcementRoleIds: [
-        '1576081429706580120'
+        '1579092298967285792'
     ],
 
     // Role allowed to run session control commands.
-    sessionControlRoleId: '1576081458295210024',
+    sessionControlRoleId: '1579092298921152609',
 
     // General staff role.
-    staffRoleId: '1576081472035491954',
+    staffRoleId: '1579092299013554321',
 
     // ER:LC server isn't ready yet.
 joinUrl: 'https://erlc.gg/join/LSSRPB',

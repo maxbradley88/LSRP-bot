@@ -9,8 +9,8 @@ const {
 } = require('discord.js');
 const { loadData, saveData, makeId } = require('./eventData');
 
-const CHANNEL = '1576083724410298479';
-const NOTIFY_ROLE = '1576081431359131689';
+const CHANNEL = '1579092301550985219';
+const NOTIFY_ROLE = '1579092298967285793';
 const { EVENT_TEAM_ROLE_ID: STAFF_ROLE } = require('../permissions/commandPermissions');
 const IMAGE = path.join(__dirname, '..', 'images', 'image.png');
 const TZ = 'Australia/Melbourne';

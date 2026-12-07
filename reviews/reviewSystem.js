@@ -18,7 +18,7 @@ const {
 
 // Reviews can be submitted from ANY channel.
 // Published reviews always go here.
-const REVIEW_CHANNEL_ID = '1576083705905156106';
+const REVIEW_CHANNEL_ID = '1579092301550985216';
 
 const BANNER_PATH = path.join(
   __dirname, '..', 'images', 'ticket-dashboard.png'

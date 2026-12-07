@@ -1,238 +1,332 @@
 require('dotenv').config();
 
-// TEMP_LSRP_TRANSFER_START
-{
-    const { Client, GatewayIntentBits, SlashCommandBuilder,
-        PermissionFlagsBits } = require('discord.js');
-    const fs = require('fs');
-    const path = require('path');
-
-    const OLD = '1576074104279273542';
-    const NEW = '1579092298921152603';
-
-    const migration = new Client({
-        intents: [GatewayIntentBits.Guilds]
-    });
-
-    migration.once('clientReady', async () => {
-        try {
-            const guild = await migration.guilds.fetch(NEW);
-
-            await guild.commands.create(
-                new SlashCommandBuilder()
-                    .setName('transfer')
-                    .setDescription('Scan LSRP server migration')
-                    .setDefaultMemberPermissions(
-                        PermissionFlagsBits.Administrator
-                    ).toJSON()
-            );
-
-            console.log('[TRANSFER] Ready. Run /transfer.');
-        } catch (e) {
-            console.error('[TRANSFER]', e);
-        }
-    });
-
-    migration.on('interactionCreate', async i => {
-        if (!i.isChatInputCommand()) return;
-        if (i.commandName !== 'transfer') return;
-
-        if (i.guildId !== NEW ||
-            !i.memberPermissions?.has(
-                PermissionFlagsBits.Administrator
-            )) return;
-
-        await i.deferReply({ flags: 64 });
-
-        try {
-            const old = await migration.guilds.fetch(OLD);
-            const next = await migration.guilds.fetch(NEW);
-
-            const oldRoles = await old.roles.fetch();
-            const newRoles = await next.roles.fetch();
-            const oldChannels = await old.channels.fetch();
-            const newChannels = await next.channels.fetch();
-            const oldEmojis = await old.emojis.fetch();
-            const newEmojis = await next.emojis.fetch();
-
-            const map = { [OLD]: NEW };
-            const unmatched = [];
-            const matched = [];
-            const used = new Set([NEW]);
-
-            function match(source, candidates, type) {
-                if (candidates.length === 1 &&
-                    !used.has(candidates[0].id)) {
-                    map[source.id] = candidates[0].id;
-                    used.add(candidates[0].id);
-
-                    matched.push({
-                        type,
-                        name: source.name,
-                        old: source.id,
-                        new: candidates[0].id
-                    });
-                } else {
-                    unmatched.push({
-                        type,
-                        name: source.name,
-                        old: source.id,
-                        candidates: candidates.map(x => x.id)
-                    });
-                }
-            }
-
-            for (const r of oldRoles.values()) {
-                if (r.id === OLD) continue;
-
-                match(r, [...newRoles.values()].filter(n =>
-                    n.name === r.name &&
-                    n.managed === r.managed &&
-                    n.id !== NEW
-                ), 'role');
-            }
-
-            for (const c of oldChannels.values()) {
-                if (!c || c.type !== 4) continue;
-
-                match(c, [...newChannels.values()].filter(n =>
-                    n && n.type === 4 && n.name === c.name
-                ), 'category');
-            }
-
-            for (const c of oldChannels.values()) {
-                if (!c || c.type === 4) continue;
-
-                match(c, [...newChannels.values()].filter(n =>
-                    n &&
-                    n.type === c.type &&
-                    n.name === c.name &&
-                    (c.parentId
-                        ? n.parentId === map[c.parentId]
-                        : !n.parentId)
-                ), 'channel');
-            }
-
-
-            let copiedEmojis = 0;
-
-            for (const emoji of oldEmojis.values()) {
-                try {
-                    const matches = newEmojis.filter(e =>
-                        e.name === emoji.name &&
-                        e.animated === emoji.animated
-                    );
-
-                    if (matches.size > 1) {
-                        throw new Error('Ambiguous emoji name');
-                    }
-
-                    let created = matches.first();
-
-                    if (!created) {
-                        created = await next.emojis.create({
-                            attachment: emoji.imageURL({
-                                extension: emoji.animated ? 'gif' : 'png'
-                            }),
-                            name: emoji.name,
-                            reason: 'LSRP migration'
-                        });
-                        copiedEmojis++;
-                    }
-
-                    map[emoji.id] = created.id;
-                    console.log('[TRANSFER] Emoji:', emoji.name, created.id);
-
-                } catch (error) {
-                    unmatched.push({
-                        type: 'emoji',
-                        name: emoji.name,
-                        old: emoji.id,
-                        error: error.message
-                    });
-                }
-            }
-
-            console.log('[TRANSFER] Emojis copied:', copiedEmojis);
-
-            const files = [];
-
-            function scan(dir) {
-                for (const entry of fs.readdirSync(dir, {
-                    withFileTypes: true
-                })) {
-                    if (entry.name.startsWith('.') ||
-                        entry.name === 'node_modules') continue;
-
-                    const p = path.join(dir, entry.name);
-
-                    if (entry.isDirectory()) scan(p);
-                    else if (/\.(json|db|sqlite|sqlite3)$/i.test(p) &&
-                        entry.name !== 'package-lock.json') {
-                        files.push({
-                            path: path.relative(__dirname, p),
-                            bytes: fs.statSync(p).size
-                        });
-                    }
-                }
-            }
-
-            scan(__dirname);
-
-            const commands = await old.commands.fetch();
-
-            const report = {
-                oldGuild: OLD,
-                newGuild: NEW,
-                map,
-                matched,
-                unmatched,
-                oldRoles: [...oldRoles.values()].map(r => ({
-                    id: r.id, name: r.name, position: r.position
-                })),
-                newRoles: [...newRoles.values()].map(r => ({
-                    id: r.id, name: r.name, position: r.position
-                })),
-                oldEmojiCount: oldEmojis.size,
-                newEmojiCount: newEmojis.size,
-                emojis: [...oldEmojis.values()].map(e => ({
-                    id: e.id, name: e.name, animated: e.animated
-                })),
-                commands: commands.map(c => c.name),
-                savedFiles: files
-            };
-
-            await i.editReply({
-                content:
-                    '**LSRP Transfer Scan Complete**\n\n' +
-                    'Matched: ' + matched.length + '\n' +
-                    'Unmatched: ' + unmatched.length + '\n' +
-                    'Old emojis: ' + oldEmojis.size + '\n' +
-                    'Old commands: ' + commands.size + '\n' +
-                    'Saved files: ' + files.length + '\n\n' +
-                    'No server data has been changed.',
-                files: [{
-                    attachment: Buffer.from(
-                        JSON.stringify(report, null, 2)
-                    ),
-                    name: 'transfer-report.json'
-                }]
-            });
-
-        } catch (e) {
-            await i.editReply('Scan failed: ' + e.message);
-        }
-    });
-
-    migration.login(process.env.DISCORD_TOKEN)
-        .catch(console.error);
-    return;
+// LSRP_MIGRATION_V3_BEGIN
+// One-time migration coordinator. Normal bot systems are loaded only after migration.
+const migrationFS = require('node:fs');
+const migrationPath = require('node:path');
+const migrationOldGuild = '1576074104279273542';
+const migrationNewGuild = '1579092298921152603';
+const migrationStateFile = migrationPath.join(__dirname, '.lsrp-transfer-state.json');
+const migrationBackup = migrationPath.join(__dirname, '.lsrp-transfer-backup');
+const migrationBaseMap = {"1576074104279273542":"1579092298921152603","1576074437743087679":"1579314529861505238","1576081403978711071":"1579092298921152604","1576081405308440606":"1579092298921152605","1576081406637903882":"1579092298921152606","1576081409628708915":"1579092298921152607","1576081410945450185":"1579092298921152608","1576081412975632446":"1579092298921152610","1576081414489636995":"1579092298921152611","1576081415529828442":"1579092298921152612","1576081416637124758":"1579092298946576484","1576081417450819677":"1579092298946576485","1576081419422269531":"1579092298946576486","1576081420600873030":"1579092298946576487","1576081421666226248":"1579092298946576488","1576081423134101584":"1579092298946576489","1576081424094601425":"1579092298946576490","1576081425424326728":"1579092298946576491","1576081427118686423":"1579092298946576492","1576081428959989790":"1579092298946576493","1576081429706580120":"1579092298967285792","1576081431359131689":"1579092298967285793","1576081432093270050":"1579092298967285794","1576081445846524034":"1579092298967285795","1576081446865604688":"1579092298967285796","1576081447813652552":"1579092298967285797","1576081448908361820":"1579092298967285798","1576081449667399825":"1579092299013554316","1576081451277877258":"1579092298967285801","1576081452397764679":"1579092299109900464","1576081458295210024":"1579092298921152609","1576081459297390722":"1579092298967285799","1576081460404682785":"1579092299013554319","1576081461948457170":"1579092299013554317","1576081463882031335":"1579092298967285800","1576081469749858537":"1579092299013554318","1576081470718738475":"1579092299013554322","1576081472035491954":"1579092299013554321","1576081474732429473":"1579092299013554323","1576081475911032892":"1579092299068215366","1576081477278371870":"1579092299109900459","1576081478578741388":"1579092299109900460","1576081480201797632":"1579092299109900461","1576081480986394806":"1579092299109900462","1576081482584166581":"1579092299109900463","1576081483653845022":"1579092299013554324","1576081484551295150":"1579092299013554325","1576081486371750200":"1579092299068215357","1576081487449686169":"1579092299068215358","1576081489731264572":"1579092299068215359","1576081491010527292":"1579092299068215361","1576081492050706532":"1579092299068215362","1576081492705022086":"1579092299068215363","1576081494835724298":"1579092299068215364","1576081496597598378":"1579092299068215365","1576081505846038678":"1579092299109900465","1576081507078897694":"1579092299109900466","1576081509348278317":"1579092299109900467","1576081510354653448":"1579092299109900468","1576081512376574022":"1579092299118420131","1576081513840119870":"1579092299118420132","1576081520374972488":"1579092299118420133","1576081521595645952":"1579092299118420134","1576081525198553230":"1579092299118420135","1576081526305595412":"1579092299118420136","1576081527077339308":"1579092299118420137","1576081529879273554":"1579092299118420138","1576081557746352280":"1579092299118420139","1576081558383886480":"1579092299118420140","1576081559998431375":"1579092299130863806","1576081563857191073":"1579092299130863807","1576081564960301206":"1579092299130863808","1576081566436950088":"1579092299013554320","1576081567326019605":"1579092299130863809","1576145387713073255":"1579319144183107688","1578224521457176668":"1579092299068215360","1576083637055655977":"1579092301119094785","1576083639370915981":"1579092301119094789","1576083641480519740":"1579092301550985221","1576083643745697994":"1579092302021001255","1576083646463615108":"1579092303174176933","1576083648791183531":"1579092302759071760","1576083652931096576":"1579092304453705800","1576083661726421163":"1579092305200021515","1576083664293597214":"1579092302410809401","1576083666311057612":"1579092306168909981","1576083668634443960":"1579092306168909978","1576083671038042354":"1579092306168909979","1576083673286049882":"1579092306168909980","1576083674942808236":"1579092305753936050","1576083677383757875":"1579092301119094784","1576083683604041948":"1579092301119094786","1576083688997789877":"1579092301119094787","1576083693506793533":"1579092301119094788","1576083697403306145":"1579092301550985220","1576083705905156106":"1579092301550985216","1576083707909906434":"1579092301550985223","1576083710716022875":"1579092301550985217","1576083712880418886":"1579092301550985224","1576083715145343037":"1579092301550985218","1576083719452893255":"1579092302021001246","1576083724410298479":"1579092301550985219","1576083727698624583":"1579092302021001247","1576083729850568717":"1579092301119094790","1576083732354572329":"1579092302021001248","1576083739027701771":"1579092302410809400","1576083740998897776":"1579092302021001250","1576083743381258261":"1579092302410809396","1576083746388709456":"1579092302021001251","1576083756719153232":"1579092302410809398","1576083758933606450":"1579092302021001253","1576083761567633578":"1579092302410809399","1576083763773972530":"1579092302021001254","1576083765950816256":"1579092304453705799","1576083770711474289":"1579092303174176932","1576083783868747948":"1579092304453705804","1576083789321347136":"1579092303174176934","1576083794191196262":"1579092305753936046","1576083796535549985":"1579092305753936047","1576083798729424986":"1579092303174176935","1576083801149407242":"1579092305753936048","1576083802822807706":"1579092303174176936","1576083805515550720":"1579092305753936049","1576083807667364000":"1579092303174176937","1576083810011971634":"1579092302759071757","1576083812973281462":"1579092303543533663","1576083815351459930":"1579092302759071758","1576083817301676228":"1579092304453705798","1576083819994554418":"1579092302759071761","1576083822280187996":"1579092302759071759","1576083824670937129":"1579092302759071762","1576083834418634832":"1579092302759071763","1576083836612124813":"1579092303174176928","1576083838789226527":"1579092303174176929","1576083840928055376":"1579092303174176930","1576083843385921676":"1579092303174176931","1576083856426279163":"1579092304453705801","1576083859391512706":"1579092304453705802","1576083861740458015":"1579092304453705803","1576083872070766745":"1579092305200021516","1576083874918965279":"1579092305200021517","1576083877787602974":"1579092305200021518","1576083879935348761":"1579092305200021519","1576083882606993569":"1579092305200021520","1576083885144547358":"1579092305753936043","1576083891415158835":"1579092305753936044","1576083895881826365":"1579092302410809403","1576083898507599923":"1579092302410809402","1576083900948549805":"1579092302759071754","1576083903167340594":"1579092302759071756","1576083905570668584":"1579092302410809404","1576083908129325137":"1579092302759071755","1576083910415097907":"1579092306168909982","1576083913128939562":"1579092306168909983","1576083915360444446":"1579092306168909984","1576083917600071943":"1579092306168909985","1576083920892596337":"1579092306168909986","1576083922842951910":"1579092306588598383","1576083929994371112":"1579092306588598384","1576083932443582504":"1579092306588598385","1576083937355235479":"1579092306588598386","1576083942363373779":"1579092305753936051","1576083944829616269":"1579092305753936052","1576083948210094120":"1579092306168909977","1576083950441603282":"1579092305753936045","1576850700401639454":"1579092302410809405","1577968287738761226":"1579092302410809397"};
+const migrationBindingSeed = {"dashboard":{"channelId":"1576083885144547358","messageId":null},"bindings":[{"id":"binding-1795944756318","triggerRoleIds":["1576081564960301206","1576081563857191073","1576081559998431375"],"linkedRoleIds":["1576081558383886480","1576081557746352280"]},{"id":"binding-1795945597641","triggerRoleIds":["1576081529879273554","1576081526305595412","1576081525198553230"],"linkedRoleIds":["1576081521595645952","1576081520374972488"]},{"id":"binding-1795945728381","triggerRoleIds":["1576081510354653448","1576081513840119870","1576081512376574022"],"linkedRoleIds":["1576081507078897694","1576081505846038678"]},{"id":"binding-1795945942244","triggerRoleIds":["1576081496597598378","1576081492705022086","1576081494835724298","1576081492050706532"],"linkedRoleIds":["1576081491010527292","1576081489731264572"]},{"id":"binding-1795945991084","triggerRoleIds":["1576081484551295150","1576081487449686169","1576081486371750200"],"linkedRoleIds":["1576081483653845022"]},{"id":"binding-1795946018241","triggerRoleIds":["1576081480986394806","1576081480201797632","1576081482584166581","1576081478578741388"],"linkedRoleIds":["1576081477278371870","1576081475911032892"]},{"id":"binding-1795946076927","triggerRoleIds":["1576081446865604688","1576081447813652552"],"linkedRoleIds":["1576081445846524034"]},{"id":"binding-1795946091853","triggerRoleIds":["1576081470718738475","1576081558383886480","1576081521595645952","1576081507078897694","1576081491010527292","1576081483653845022","1576081477278371870"],"linkedRoleIds":["1576081472035491954","1576081469749858537"]},{"id":"binding-1795946239156","triggerRoleIds":["1576081414489636995","1576081415529828442","1576081416637124758","1576081417450819677","1576081419422269531","1576081420600873030"],"linkedRoleIds":["1576081412975632446"]},{"id":"binding-1795946302170","triggerRoleIds":["1576081521595645952","1576081558383886480"],"linkedRoleIds":["1576081405308440606","1576081406637903882","1576081410945450185"]},{"id":"binding-1795946378566","triggerRoleIds":["1576081558383886480"],"linkedRoleIds":["1576081409628708915"]},{"id":"binding-1795946472730","triggerRoleIds":["1576081472035491954"],"linkedRoleIds":["1576081459297390722"]},{"id":"binding-1795946516664","triggerRoleIds":["1576081521595645952","1576081558383886480"],"linkedRoleIds":["1576081458295210024"]},{"id":"binding-1795946546061","triggerRoleIds":["1576081431359131689","1576081429706580120","1576081424094601425","1576081425424326728","1576081427118686423","1576081423134101584","1576081428959989790"],"linkedRoleIds":["1576081421666226248"]},{"id":"binding-1795946724227","triggerRoleIds":["1576081521595645952","1576081558383886480"],"linkedRoleIds":["1576081460404682785"]},{"id":"binding-1795948459756","triggerRoleIds":["1576081463882031335","1576081461948457170","1576081460404682785","1576081459297390722","1576081458295210024","1576081452397764679","1576081449667399825","1576081448908361820","1576081445846524034","1576081451277877258"],"linkedRoleIds":["1576081432093270050"]},{"id":"binding-1796348591983","triggerRoleIds":["1578224521457176668"],"linkedRoleIds":["1576081472035491954","1576081491010527292","1576081489731264572"]}],"nicknameRules":[{"id":"nick-1795946879815","roleId":"1576081558383886480","prefix":"D","nameMode":"display_roblox","customName":"","excludedRoleIds":["1576081559998431375"]},{"id":"nick-1795946999359","roleId":"1576081521595645952","prefix":"MGT","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1795947094859","roleId":"1576081507078897694","prefix":"S","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1795947127170","roleId":"1576081477278371870","prefix":"MOD","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1795947176400","roleId":"1576081451277877258","prefix":"M","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1795947198060","roleId":"1576081461948457170","prefix":"Supporter","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1795947229643","roleId":"1576081463882031335","prefix":"UNVERIFIED","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1796348646996","roleId":"1576081472035491954","prefix":"","nameMode":"display_roblox","customName":"","excludedRoleIds":[]},{"id":"nick-1796348707455","roleId":"1578224521457176668","prefix":"STAFF","nameMode":"display_roblox","customName":"","excludedRoleIds":[]}],"lastRoleSyncAt":"2026-11-29T10:14:16.303Z","lastMemberSyncAt":"2026-12-04T01:48:42.888Z","lastNameSyncAt":"2026-12-04T01:48:42.888Z","lastSystemSyncAt":"2026-11-29T10:14:16.303Z","lastPublishAt":"2026-12-04T01:48:42.888Z"};
+const migrationCriticalIds = ["1576074104279273542", "1576081405308440606", "1576081406637903882", "1576081409628708915", "1576081410945450185", "1576081412975632446", "1576081414489636995", "1576081415529828442", "1576081416637124758", "1576081417450819677", "1576081419422269531", "1576081420600873030", "1576081421666226248", "1576081423134101584", "1576081424094601425", "1576081425424326728", "1576081427118686423", "1576081428959989790", "1576081429706580120", "1576081431359131689", "1576081432093270050", "1576081445846524034", "1576081446865604688", "1576081447813652552", "1576081448908361820", "1576081449667399825", "1576081451277877258", "1576081452397764679", "1576081458295210024", "1576081459297390722", "1576081460404682785", "1576081461948457170", "1576081463882031335", "1576081469749858537", "1576081470718738475", "1576081472035491954", "1576081474732429473", "1576081475911032892", "1576081477278371870", "1576081478578741388", "1576081480201797632", "1576081480986394806", "1576081482584166581", "1576081483653845022", "1576081484551295150", "1576081486371750200", "1576081487449686169", "1576081489731264572", "1576081491010527292", "1576081492050706532", "1576081492705022086", "1576081494835724298", "1576081496597598378", "1576081505846038678", "1576081507078897694", "1576081510354653448", "1576081512376574022", "1576081513840119870", "1576081520374972488", "1576081521595645952", "1576081525198553230", "1576081526305595412", "1576081527077339308", "1576081529879273554", "1576081557746352280", "1576081558383886480", "1576081559998431375", "1576081563857191073", "1576081564960301206", "1576083668634443960", "1576083671038042354", "1576083673286049882", "1576083677383757875", "1576083683604041948", "1576083688997789877", "1576083693506793533", "1576083705905156106", "1576083710716022875", "1576083724410298479", "1576083729850568717", "1576083743381258261", "1576083761567633578", "1576083789321347136", "1576083802822807706", "1576083807667364000", "1576083817301676228", "1576083824670937129", "1576083840928055376", "1576083843385921676", "1576083885144547358", "1576083891415158835", "1576083895881826365", "1576083898507599923", "1576083900948549805", "1576083905570668584", "1576083908129325137", "1576083910415097907", "1576083948210094120", "1578224521457176668"];
+const migrationDynamic = {
+  '1576083700427391159': 'LSRP_TRANSFER_PUBLIC_ANNOUNCEMENTS',
+  '1576083893705113610': 'LSRP_TRANSFER_TRAINEE_NOTICES',
+  '1576174334693740734': 'LSRP_TRANSFER_MEDIA_NOTICES',
+  '1577979033268789359': 'LSRP_TRANSFER_SESSION_THREAD'
+};
+const migrationConfigFiles = [
+ 'announcements/stickyMessages.runtime.json',
+ 'roleBindings/roleBindings.runtime.json',
+ 'mainDashboard/dashboardData.runtime.json',
+ 'staffDashboard/staffGuides.json',
+ 'tickets/ticketDashboard.runtime.json',
+ 'sessions/sessionRuntimeData.json',
+ 'sessions/sessionTimesData.json',
+ 'sessionChat/sessionChat.runtime.json',
+ 'training/trainingRequests.json',
+ 'applications/forms.runtime.json',
+ 'applications/applications.runtime.json',
+ 'media/mediaProjects.runtime.json',
+ 'infractions/infractions.json',
+ 'giveaways/giveaways.json',
+ 'events/events.runtime.json',
+ 'reactionRoles/reactionRoles.json',
+ 'welcomePromos/welcomePromos.runtime.json',
+ 'gameReports/gameReports.runtime.json',
+ 'suggestions/suggestions.runtime.json'
+];
+function migrationRead(file) {
+  try { return JSON.parse(migrationFS.readFileSync(file, 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return null; throw new Error('Invalid JSON in ' + migrationPath.relative(__dirname,file) + ': ' + e.message); }
 }
-// TEMP_LSRP_TRANSFER_END
+function migrationWrite(file, data) {
+  migrationFS.mkdirSync(migrationPath.dirname(file), {recursive:true});
+  const tmp = file + '.migration-tmp';
+  migrationFS.writeFileSync(tmp, JSON.stringify(data,null,2)+'\n', {mode:0o600});
+  migrationFS.renameSync(tmp,file);
+}
+function migrationBackupFile(rel) {
+  const from = migrationPath.join(__dirname,rel);
+  const to = migrationPath.join(migrationBackup,rel);
+  if (!migrationFS.existsSync(from) || migrationFS.existsSync(to)) return;
+  migrationFS.mkdirSync(migrationPath.dirname(to),{recursive:true,mode:0o700});
+  migrationFS.copyFileSync(from,to,migrationFS.constants.COPYFILE_EXCL);
+  migrationFS.chmodSync(to,0o600);
+}
+function migrationMapText(text,map) {
+  // Preserve links to historical messages when there is no matching new message ID.
+  const pieces = text.split(/(https?:\/\/(?:www\.|canary\.|ptb\.)?discord(?:app)?\.com\/channels\/\d{17,20}\/\d{17,20}\/\d{17,20})/g);
+  return pieces.map((part,i)=>{
+    if (i%2) { const last=part.split('/').pop(); if (!map[last]) return part; }
+    return part.replace(/(?<!\d)\d{17,20}(?!\d)/g,id=>map[id]||id);
+  }).join('');
+}
+function migrationMapData(value,map) {
+  if (typeof value === 'string') return migrationMapText(value,map);
+  if (Array.isArray(value)) return value.map(v=>migrationMapData(v,map));
+  if (value && typeof value === 'object') {
+    const entries=[]; const seen=new Set();
+    for (const [key,val] of Object.entries(value)) {
+      const newKey=migrationMapText(key,map);
+      if(seen.has(newKey)) throw Error('Duplicate mapped configuration key '+newKey+'; original data retained.');
+      seen.add(newKey); entries.push([newKey,migrationMapData(val,map)]);
+    }
+    return Object.fromEntries(entries);
+  }
+  return value;
+}
+function migrationApplyEnv(state) {
+  if (process.env.DISCORD_GUILD_ID !== migrationNewGuild) throw Error('DISCORD_GUILD_ID must be '+migrationNewGuild);
+  const map=state.map;
+  for (const key of Object.keys(process.env)) {
+    if (!/^LSRP_.*_CHANNEL_ID$/.test(key)) continue;
+    if (map[process.env[key]]) process.env[key]=map[process.env[key]];
+  }
+  for (const [oldId,key] of Object.entries(migrationDynamic)) {
+    process.env[key]=map[oldId]||'0';
+  }
+}
+function migrationPlanFiles(map,newGuild,report) {
+  // Read and validate all existing data before writing any of it.
+  const plans=[];
+    for (const rel of migrationConfigFiles) {
+    const file=migrationPath.join(__dirname,rel);
+    let raw=migrationRead(file);
+    if (rel==='roleBindings/roleBindings.runtime.json') {
+      if(!raw) raw=JSON.parse(JSON.stringify(migrationBindingSeed));
+      else {
+        if(!raw.bindings?.length) raw.bindings=JSON.parse(JSON.stringify(migrationBindingSeed.bindings));
+        if(!raw.nicknameRules?.length) raw.nicknameRules=JSON.parse(JSON.stringify(migrationBindingSeed.nicknameRules));
+      }
+    }
+    if(raw===null) { report.missingFiles.push(rel); continue; }
+    let data=migrationMapData(raw,map);
+    const resetDashboard=()=>{if(data.dashboard && typeof data.dashboard==='object') data.dashboard.messageId=null;};
+    if (rel==='roleBindings/roleBindings.runtime.json') {
+      resetDashboard();
+      for (const r of data.bindings||[]) {
+        for (const id of [...(r.triggerRoleIds||[]),...(r.linkedRoleIds||[])]) if(!newGuild.roles.cache.has(id)) throw Error('Missing role for binding '+r.id+': '+id);
+      }
+      for(const r of data.nicknameRules||[]) for(const id of [r.roleId,...(r.excludedRoleIds||[])]) if(!newGuild.roles.cache.has(id)) throw Error('Missing role for nickname rule '+r.id+': '+id);
+      report.bindings=(data.bindings||[]).length; report.nicknameRules=(data.nicknameRules||[]).length;
+    } else if (['mainDashboard/dashboardData.runtime.json','media/mediaProjects.runtime.json'].includes(rel)) {
+      resetDashboard();
+    } else if (['staffDashboard/staffGuides.json','tickets/ticketDashboard.runtime.json'].includes(rel)) {
+      data.messageId=null;
+    } else if (rel==='training/trainingRequests.json') {
+      data.dashboardId=null; data.resultDashboardId=null;
+      report.notes.push('Training history retained. Existing requests refer to old messages and may need reposting.');
+    } else if (rel==='sessions/sessionRuntimeData.json') {
+      data.dashboardMessageId=null; data.shutdownAnnouncementChannelId=null; data.shutdownAnnouncementMessageId=null;
+      data.shutdownAnnouncementExpiresAt=null; data.shutdownLockdownEnabled=false; data.shutdownGraceUserIds=[];
+    } else if (rel==='sessionChat/sessionChat.runtime.json') {
+      data={};
+    } else if (rel==='announcements/stickyMessages.runtime.json') {
+      const mapped={};
+      for(const [id,sticky] of Object.entries(data)) {
+        if(!newGuild.channels.cache.has(id)) { report.notes.push('Sticky setting retained only in backup: unmatched channel '+id); continue; }
+        mapped[id]={...sticky,messageId:null};
+      }
+      data=mapped; report.stickies=Object.keys(data).length;
+    } else if (rel==='giveaways/giveaways.json') {
+      let count=0;
+      for(const item of Object.values(data.giveaways||{})) {
+        if(item && (item.status==='open'||(item.status==='ended'&&(!item.resultMessageId||item.reminderMessageId)))) {item.migrationPreviousStatus=item.status;item.status='migration-archived';count++;}
+      }
+      if(count) report.notes.push('Archived '+count+' existing giveaways to prevent accidental draws and pings.');
+    } else if (rel==='events/events.runtime.json') {
+      let count=0;
+      for(const item of Object.values(data.events||{})) if(item?.status==='scheduled') {item.migrationPreviousStatus=item.status;item.status='migration-archived';count++;}
+      if(count) report.notes.push('Archived '+count+' scheduled events to prevent accidental announcements.');
+    } else if (rel==='reactionRoles/reactionRoles.json') {
+      // Old reaction-message IDs are preserved as historical records; recreating their
+      // new messages blindly could grant privileged roles in the wrong channel.
+      report.notes.push('Reaction-role definitions retained; old message IDs need new reaction-role messages.');
+    } else if (rel==='applications/applications.runtime.json') {
+      report.notes.push('Application review history retained; old approval messages are not reposted automatically.');
+    }
+    plans.push({rel,file,data});
+  }
+  return plans;
+}
+async function migrationPerform(interaction,oldGuild,newGuild) {
+  const report={bindings:0,nicknameRules:0,stickies:0,emojiCopied:0,emojiReused:0,emojiFailed:[],missingFiles:[],unmatched:[],notes:[],savedFiles:[],dashboards:[]};
+  const map={...migrationBaseMap};
+  try {const commands=await oldGuild.commands.fetch();report.oldCommands=commands.map(c=>c.name);}catch(e){report.notes.push('Could not list old commands: '+e.message);}
+  const [oldRoles,newRoles,oldChannels,newChannels,oldEmojis,newEmojis]=await Promise.all([
+    oldGuild.roles.fetch(),newGuild.roles.fetch(),oldGuild.channels.fetch(),newGuild.channels.fetch(),oldGuild.emojis.fetch(),newGuild.emojis.fetch()
+  ]);
+  // Do not guess a new privileged role ID or change the server's existing permissions.
+  for(const id of migrationCriticalIds) {
+    const target=map[id];
+    if (id===migrationOldGuild) continue;
+    if(!target || (!newRoles.has(target)&&!newChannels.has(target))) throw Error('Previously matched required ID no longer exists in the new server: '+id+' -> '+target);
+    const source=oldRoles.get(id)||oldChannels.get(id), dest=newRoles.get(target)||newChannels.get(target);
+    if(source && dest && source.name!==dest.name) throw Error('Previously matched required ID changed name: '+source.name+' -> '+dest.name+'. Migration stopped before altering data.');
+  }
+  // Map the three notice channels even if Discord's template changed their text/announcement type.
+  for (const oldId of Object.keys(migrationDynamic).filter(id=>id!=='1577979033268789359')) {
+    const c=oldChannels.get(oldId)||await oldGuild.channels.fetch(oldId).catch(()=>null);
+    if(!c) {report.unmatched.push('Unavailable old notice channel '+oldId);continue;}
+    const candidates=[...newChannels.values()].filter(n=>n&&n.name===c.name&&[0,5].includes(n.type)&&(c.parentId?map[c.parentId]===n.parentId:!n.parentId));
+    if(candidates.length===1) map[oldId]=candidates[0].id;
+    else report.unmatched.push('Notice channel '+c.name+' ('+oldId+'): '+(candidates.length?'ambiguous':'not present in new server'));
+  }
+  // Match any existing forum tags by name; don't create or modify forums.
+  for(const old of oldChannels.values()) {
+    if(!old||!map[old.id]||!Array.isArray(old.availableTags)) continue;
+    const next=newChannels.get(map[old.id]);
+    for(const tag of old.availableTags) {
+      const matches=(next?.availableTags||[]).filter(t=>t.name===tag.name);
+      if(matches.length===1) map[tag.id]=matches[0].id;
+    }
+  }
+  // Restore the public session-chat thread, without copying/deleting old messages.
+  try {
+    const oldThread=await oldGuild.channels.fetch('1577979033268789359');
+    const parent=await newGuild.channels.fetch(map[oldThread.parentId]);
+    if(!oldThread?.isThread() || !parent?.threads || oldThread.type!==11) throw Error('Old public session thread or its new parent is unavailable.');
+    const active=await parent.threads.fetchActive();
+    const archived=await parent.threads.fetchArchived({type:'public',limit:100}).catch(()=>null);
+    const matches=new Map();
+    for(const t of [...active.threads.values(),...(archived?[...archived.threads.values()]:[])]) if(t.name===oldThread.name&&t.parentId===parent.id) matches.set(t.id,t);
+    if(matches.size===1) map[oldThread.id]=[...matches.values()][0].id;
+    else if(matches.size>1 || !archived || archived.hasMore) throw Error('Cannot uniquely verify an existing session thread.');
+    else if(parent.type===0||parent.type===5) {
+      const t=await parent.threads.create({name:oldThread.name,type:oldThread.type,autoArchiveDuration:60,reason:'LSRP server migration'});
+      map[oldThread.id]=t.id;report.notes.push('Created the missing public session-chat thread.');
+    } else throw Error('New parent does not support ordinary public threads.');
+  } catch(e) {report.unmatched.push('Session chat: '+e.message);}
+  await interaction.editReply('Copying '+oldEmojis.size+' custom emojis and preparing saved settings…').catch(()=>{});
+  const usedEmojiIds=new Set();
+  for(const emoji of oldEmojis.values()) {
+    try {
+      const restrictionIds=[...emoji.roles.cache.keys()];
+      const roles=restrictionIds.map(id=>map[id]);
+      if(roles.some(id=>!id||!newRoles.has(id))) throw Error('Cannot preserve restricted emoji roles');
+      const matches=[...newEmojis.values()].filter(e=>e.name===emoji.name&&e.animated===emoji.animated&&!usedEmojiIds.has(e.id));
+      let result;
+      if(matches.length===1) {
+        const actual=[...matches[0].roles.cache.keys()].sort().join(',');
+        if(actual!==[...roles].sort().join(',')) throw Error('Existing emoji has different role restrictions');
+        result=matches[0];report.emojiReused++;
+      } else if(matches.length>1) throw Error('Ambiguous existing emoji name');
+      else {
+        result=await newGuild.emojis.create({attachment:emoji.imageURL({extension:emoji.animated?'gif':'png'}),name:emoji.name,roles,reason:'LSRP migration'});
+        newEmojis.set(result.id,result);report.emojiCopied++;
+      }
+      usedEmojiIds.add(result.id); map[emoji.id]=result.id;
+      console.log('[TRANSFER] Emoji',emoji.name,emoji.id,'->',result.id);
+    } catch(e) {report.emojiFailed.push(emoji.name+': '+e.message);}
+  }
+  // All source references in these two files are handled by remapping the existing
+  // records; missing message links are retained as old-server links, not invented.
+  const plans=migrationPlanFiles(map,newGuild,report);
+  migrationFS.mkdirSync(migrationBackup,{recursive:true,mode:0o700});
+  for(const p of plans) migrationBackupFile(p.rel);
+  for(const p of plans) {migrationWrite(p.file,p.data);report.savedFiles.push(p.rel);}
+  if(process.env.LSRP_FORMS_WEBHOOK_ID) {
+    try {const hooks=await newGuild.fetchWebhooks();if(!hooks.has(process.env.LSRP_FORMS_WEBHOOK_ID)) report.notes.push('Google Forms still needs a webhook in the new server and its Apps Script destination updated.');}
+    catch {report.notes.push('Google Forms webhook could not be verified; check its destination.');}
+  }
+  report.notes.push('External bot settings, old message history and existing user role assignments are not transferred.');
+  report.notes.push('Normal operation is new-server-only; the bot will leave the old server after migration.');
+  const state={version:3,completed:true,dashboardRefreshPending:true,map,report,completedAt:new Date().toISOString()};
+  migrationWrite(migrationStateFile,state);
+  return state;
+}
+function migrationSummary(state) {
+  const r=state.report;
+  return ['**LSRP migration**','Emojis: '+r.emojiCopied+' copied · '+r.emojiReused+' reused · '+r.emojiFailed.length+' failed',
+    'Bindings: '+r.bindings+' · Nickname rules: '+r.nicknameRules,'Sticky configurations: '+r.stickies,
+    'Saved settings files: '+r.savedFiles.length,'Unmatched items: '+r.unmatched.length,
+    'Dashboards: '+(r.dashboards.length?r.dashboards.map(d=>d.name+' — '+d.action).join('; '):'refresh pending'),
+    'Details and remaining items are in the attached report.'].join('\n').slice(0,1900);
+}
+function migrationReply(interaction,state) {
+  if(!interaction) return Promise.resolve();
+  return interaction.editReply({content:migrationSummary(state),files:[{attachment:Buffer.from(JSON.stringify(state.report,null,2)),name:'transfer-result.json'}],allowedMentions:{parse:[]}}).catch(e=>console.warn('[TRANSFER] Could not update interaction:',e.message));
+}
+async function migrationBoot() {
+  if(process.env.DISCORD_GUILD_ID!==migrationNewGuild) throw Error('Set DISCORD_GUILD_ID to '+migrationNewGuild+' before starting.');
+  const saved=migrationRead(migrationStateFile);
+  if(saved?.completed) {migrationApplyEnv(saved);startNormalBot(saved,null);return;}
+  const {Client,GatewayIntentBits,SlashCommandBuilder,PermissionFlagsBits}=require('discord.js');
+  const migration=new Client({intents:[GatewayIntentBits.Guilds]});
+  let busy=false;
+  migration.once('clientReady',async()=>{
+    try {
+      const guild=await migration.guilds.fetch(migrationNewGuild);
+      await guild.commands.create(new SlashCommandBuilder().setName('transfer').setDescription('Perform the one-time LSRP migration').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).toJSON());
+      console.log('[TRANSFER] Ready. Run /transfer in the new server.');
+    } catch(e) {console.error('[TRANSFER] Registration failed:',e);}
+  });
+  migration.on('interactionCreate',async i=>{
+    if(!i.isChatInputCommand()||i.commandName!=='transfer'||i.guildId!==migrationNewGuild) return;
+    if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) {await i.reply({content:'Administrator required.',flags:64}).catch(()=>{});return;}
+    if(busy) {await i.reply({content:'Migration already running.',flags:64}).catch(()=>{});return;}
+    busy=true;
+    try {
+      await i.deferReply({flags:64});
+      const old=await migration.guilds.fetch(migrationOldGuild);
+      const next=await migration.guilds.fetch(migrationNewGuild);
+      const state=await migrationPerform(i,old,next);
+      await migrationReply(i,state);
+      migrationApplyEnv(state);
+      await migration.destroy();
+      startNormalBot(state,i);
+    } catch(e) {console.error('[TRANSFER] Failed:',e);await i.editReply('Migration stopped: '+e.message+'\nOriginal runtime files are retained in the backup if any writes occurred.').catch(()=>{});busy=false;}
+  });
+  await migration.login(process.env.DISCORD_TOKEN);
+}
+// Compare actual Discord command definitions, not generated application/command IDs.
+function migrationCommandShape(c) {
+  const x={type:c.type??1,name:c.name,description:c.description??'',options:(c.options||[]).map(migrationOptionShape),default_member_permissions:c.default_member_permissions??null,nsfw:!!c.nsfw};
+  if(c.name_localizations) x.name_localizations=c.name_localizations;
+  if(c.description_localizations) x.description_localizations=c.description_localizations;
+  return x;
+}
+function migrationOptionShape(o) {
+  const x={type:o.type,name:o.name,description:o.description??'',required:!!o.required,autocomplete:!!o.autocomplete,options:(o.options||[]).map(migrationOptionShape),choices:(o.choices||[]).map(c=>({name:c.name,value:c.value})),channel_types:o.channel_types||[]};
+  for(const k of ['min_value','max_value','min_length','max_length','name_localizations','description_localizations']) if(o[k]!=null) x[k]=o[k];
+  return x;
+}
+async function migrationSyncCommands(rest,route,body) {
+  const shape=arr=>JSON.stringify(arr.map(migrationCommandShape).sort((a,b)=>a.name.localeCompare(b.name)));
+  const live=await rest.get(route);
+  if(shape(live)===shape(body)) {console.log('[COMMANDS] All commands current.');return live.length;}
+  await rest.put(route,{body});
+  console.log('[COMMANDS] Registered '+body.length+' current commands.');return body.length;
+}
 
+async function migrationRefreshDashboards(client,guild,state,interaction) {
+  if(!state.dashboardRefreshPending) return;
+  const jobs=[
+    ['Support',()=>require('./tickets/ticketSetup').refreshForBulk(guild)],
+    ['Session',()=>require('./sessions/sessionDashboard').refreshForBulk(client)],
+    ['Role bindings',()=>require('./roleBindings/roleBindingSystem').refreshForBulk(guild)],
+    ['Information',()=>require('./mainDashboard/dashboardSystem').refreshForBulk(guild)],
+    ['Staff guides',()=>require('./staffDashboard/staffDashboard').refreshForBulk(guild)],
+    ['Training',()=>require('./training/trainingSystem').refreshForBulk(guild)],
+    ['Media',()=>require('./media/mediaSystem').refreshForBulk(guild)]
+  ];
+  state.report.dashboards=[];
+  for(const [name,run] of jobs) {
+    try {const result=await run();for(const r of Array.isArray(result)?result:[result]) state.report.dashboards.push({name,...r});}
+    catch(e){state.report.dashboards.push({name,action:'failed',reason:e.message});}
+  }
+  state.dashboardRefreshPending=false;
+  migrationWrite(migrationStateFile,state);
+  console.log('[TRANSFER] Dashboard results:',JSON.stringify(state.report.dashboards));
+  await migrationReply(interaction,state);
+}
 
+// LSRP_MIGRATION_V3_END
 
-
+function startNormalBot(migrationState,migrationInteraction) {
 const {
 
     Client,
@@ -385,7 +479,7 @@ welcomePromos.register(client);
 
 const activeClaimChannels = new Set();
 
-const CLOSE_LOG_CHANNEL_ID = '1576083948210094120';
+const CLOSE_LOG_CHANNEL_ID = '1579092306168909977';
 const optimisticClaimStates = new Map();
 const optimisticDepartmentStates = new Map();
 const optimisticChannelNames = new Map();
@@ -1609,7 +1703,7 @@ client.once(
         );
 
         // This bot is dedicated to LSRP. Leave MSRP or any unintended guild.
-        const targetGuildId = '1576074104279273542';
+        const targetGuildId = '1579092298921152603';
         if (process.env.DISCORD_GUILD_ID !== targetGuildId) {
             console.error('[LSRP] DISCORD_GUILD_ID is incorrect; expected ' + targetGuildId);
             return;
@@ -1632,12 +1726,10 @@ client.once(
         // SAFE START: background polling and command registration are opt-in.
         // Discord commands already registered in this guild work without re-PUTing
         // the complete command list on every deploy/reconnect.
-        if (process.env.LSRP_REGISTER_COMMANDS === '1') {
+        // Synchronise command definitions automatically; no environment toggle.
+        try {
             const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-            try {
-                await rest.put(
-                    Routes.applicationGuildCommands(client.user.id, process.env.DISCORD_GUILD_ID),
-                    { body: [
+            const body = [
     dashboardUpdater.command.toJSON(),
     stickyMessages.command.toJSON(),
     sessionTimesCommand.data.toJSON(),
@@ -1659,14 +1751,21 @@ trainingSystem.command.toJSON(),
 trainingSystem.resultDashboardCommand.toJSON(),
 trainingSystem.hostCommand.toJSON(),
 formReviewSystem.formManageCommand.toJSON(),
-] }
-                );
-                console.log('[STARTUP] Guild slash commands registered once. Remove LSRP_REGISTER_COMMANDS=1 now.');
-            } catch (error) {
-                console.error('[STARTUP] Command registration failed:', error?.message || error);
-            }
+    mediaSystem.command.toJSON(),
+    roleBindingSystem.command.toJSON(),
+            ];
+            const count = await migrationSyncCommands(rest, Routes.applicationGuildCommands(client.user.id, targetGuildId), body);
+            migrationState.report.commandsRegistered=count;
+            if (migrationState.report.oldCommands) migrationState.report.oldCommandsNotRegistered=migrationState.report.oldCommands.filter(n=>n!=='transfer'&&!body.some(c=>c.name===n));
+            delete migrationState.report.commandError;
+        } catch(error) {
+            migrationState.report.commandError=error?.message||String(error);
+            console.error('[COMMANDS] Automatic registration failed:',error);
+        }
+        if(migrationState.dashboardRefreshPending) {
+            await migrationRefreshDashboards(client,client.guilds.cache.get(targetGuildId),migrationState,migrationInteraction);
         } else {
-            console.log('[STARTUP] Using existing slash commands; no REST registration.');
+            migrationWrite(migrationStateFile,migrationState);
         }
 
         formReviewSystem.diagnoseSetup();
@@ -1718,7 +1817,7 @@ formReviewSystem.formManageCommand.toJSON(),
 
 
 client.on('guildCreate', guild => {
-    if (guild.id !== '1576074104279273542') {
+    if (guild.id !== '1579092298921152603') {
         void guild.leave().catch(error => console.error('[LSRP] Unable to leave unintended guild:', error));
     }
 });
@@ -1850,6 +1949,7 @@ if (
 
 
 
+    if (interaction.commandName === roleBindingSystem.command.name) { await roleBindingSystem.executeDashboard(interaction); return; }
     if (await dashboardUpdater.handleCommand(interaction)) return;
     if (await stickyMessages.handleCommand(interaction)) return;
 
@@ -3020,7 +3120,7 @@ if (
                 // Handle information clicks from older already-posted dashboards.
                 if (interaction.customId === 'ticket_information') {
                     await interaction.reply({
-                        content: `<#${process.env.LSRP_TICKET_INFORMATION_CHANNEL_ID || '1576083688997789877'}>`,
+                        content: `<#${process.env.LSRP_TICKET_INFORMATION_CHANNEL_ID || '1579092301119094787'}>`,
                         flags: MessageFlags.Ephemeral
                     });
                     return;
@@ -3778,3 +3878,6 @@ client.login(
     process.env.DISCORD_TOKEN
 
 );
+}
+
+migrationBoot().catch(error=>{console.error("[TRANSFER] Startup failed:",error);process.exitCode=1;});

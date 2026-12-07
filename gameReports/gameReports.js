@@ -20,10 +20,10 @@ const {
 } = require('discord.js');
 const sharedIcons = require('../utils/sharedIcons');
 
-const GUILD_ID = '1576074104279273542';
-const FORUM_ID = '1576083729850568717';
-const REPORT_STAFF_ROLE = '1576081474732429473'; // Can claim
-const SUPPORT_ROLE = '1576081472035491954'; // Can close after claim
+const GUILD_ID = '1579092298921152603';
+const FORUM_ID = '1579092301119094790';
+const REPORT_STAFF_ROLE = '1579092299013554323'; // Can claim
+const SUPPORT_ROLE = '1579092299013554321'; // Can close after claim
 const TAG_UNCLAIMED = '1577952308967383050';
 const TAG_CLAIMED = '1577952167824728156';
 const TAG_CLOSED = '1577952210946625617';

@@ -1,3 +1,8 @@
 .env
 node_modules/
 reactionRoles/reactionRoles.json
+
+# Private one-time server-migration runtime state (host only)
+.lsrp-transfer-state.json
+.lsrp-transfer-backup/
+*.migration-tmp

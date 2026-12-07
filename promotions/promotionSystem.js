@@ -15,7 +15,7 @@ const {
   MessageFlags
 } = require('discord.js');
 
-const LOG_CHANNEL_ID = '1576083840928055376';
+const LOG_CHANNEL_ID = '1579092303174176930';
 const BANNER = path.join(__dirname, '..', 'images', 'ticket-dashboard.png');
 const FOOTER = path.join(__dirname, '..', 'images', 'image.png');
 const inProgress = new Set();
