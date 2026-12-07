@@ -113,6 +113,48 @@ require('dotenv').config();
                 ), 'channel');
             }
 
+
+            let copiedEmojis = 0;
+
+            for (const emoji of oldEmojis.values()) {
+                try {
+                    const matches = newEmojis.filter(e =>
+                        e.name === emoji.name &&
+                        e.animated === emoji.animated
+                    );
+
+                    if (matches.size > 1) {
+                        throw new Error('Ambiguous emoji name');
+                    }
+
+                    let created = matches.first();
+
+                    if (!created) {
+                        created = await next.emojis.create({
+                            attachment: emoji.imageURL({
+                                extension: emoji.animated ? 'gif' : 'png'
+                            }),
+                            name: emoji.name,
+                            reason: 'LSRP migration'
+                        });
+                        copiedEmojis++;
+                    }
+
+                    map[emoji.id] = created.id;
+                    console.log('[TRANSFER] Emoji:', emoji.name, created.id);
+
+                } catch (error) {
+                    unmatched.push({
+                        type: 'emoji',
+                        name: emoji.name,
+                        old: emoji.id,
+                        error: error.message
+                    });
+                }
+            }
+
+            console.log('[TRANSFER] Emojis copied:', copiedEmojis);
+
             const files = [];
 
             function scan(dir) {
