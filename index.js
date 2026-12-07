@@ -1,5 +1,194 @@
 require('dotenv').config();
 
+// TEMP_LSRP_TRANSFER_START
+{
+    const { Client, GatewayIntentBits, SlashCommandBuilder,
+        PermissionFlagsBits } = require('discord.js');
+    const fs = require('fs');
+    const path = require('path');
+
+    const OLD = '1576074104279273542';
+    const NEW = '1579092298921152603';
+
+    const migration = new Client({
+        intents: [GatewayIntentBits.Guilds]
+    });
+
+    migration.once('clientReady', async () => {
+        try {
+            const guild = await migration.guilds.fetch(NEW);
+
+            await guild.commands.create(
+                new SlashCommandBuilder()
+                    .setName('transfer')
+                    .setDescription('Scan LSRP server migration')
+                    .setDefaultMemberPermissions(
+                        PermissionFlagsBits.Administrator
+                    ).toJSON()
+            );
+
+            console.log('[TRANSFER] Ready. Run /transfer.');
+        } catch (e) {
+            console.error('[TRANSFER]', e);
+        }
+    });
+
+    migration.on('interactionCreate', async i => {
+        if (!i.isChatInputCommand()) return;
+        if (i.commandName !== 'transfer') return;
+
+        if (i.guildId !== NEW ||
+            !i.memberPermissions?.has(
+                PermissionFlagsBits.Administrator
+            )) return;
+
+        await i.deferReply({ flags: 64 });
+
+        try {
+            const old = await migration.guilds.fetch(OLD);
+            const next = await migration.guilds.fetch(NEW);
+
+            const oldRoles = await old.roles.fetch();
+            const newRoles = await next.roles.fetch();
+            const oldChannels = await old.channels.fetch();
+            const newChannels = await next.channels.fetch();
+            const oldEmojis = await old.emojis.fetch();
+            const newEmojis = await next.emojis.fetch();
+
+            const map = { [OLD]: NEW };
+            const unmatched = [];
+            const matched = [];
+            const used = new Set([NEW]);
+
+            function match(source, candidates, type) {
+                if (candidates.length === 1 &&
+                    !used.has(candidates[0].id)) {
+                    map[source.id] = candidates[0].id;
+                    used.add(candidates[0].id);
+
+                    matched.push({
+                        type,
+                        name: source.name,
+                        old: source.id,
+                        new: candidates[0].id
+                    });
+                } else {
+                    unmatched.push({
+                        type,
+                        name: source.name,
+                        old: source.id,
+                        candidates: candidates.map(x => x.id)
+                    });
+                }
+            }
+
+            for (const r of oldRoles.values()) {
+                if (r.id === OLD) continue;
+
+                match(r, [...newRoles.values()].filter(n =>
+                    n.name === r.name &&
+                    n.managed === r.managed &&
+                    n.id !== NEW
+                ), 'role');
+            }
+
+            for (const c of oldChannels.values()) {
+                if (!c || c.type !== 4) continue;
+
+                match(c, [...newChannels.values()].filter(n =>
+                    n && n.type === 4 && n.name === c.name
+                ), 'category');
+            }
+
+            for (const c of oldChannels.values()) {
+                if (!c || c.type === 4) continue;
+
+                match(c, [...newChannels.values()].filter(n =>
+                    n &&
+                    n.type === c.type &&
+                    n.name === c.name &&
+                    (c.parentId
+                        ? n.parentId === map[c.parentId]
+                        : !n.parentId)
+                ), 'channel');
+            }
+
+            const files = [];
+
+            function scan(dir) {
+                for (const entry of fs.readdirSync(dir, {
+                    withFileTypes: true
+                })) {
+                    if (entry.name.startsWith('.') ||
+                        entry.name === 'node_modules') continue;
+
+                    const p = path.join(dir, entry.name);
+
+                    if (entry.isDirectory()) scan(p);
+                    else if (/\.(json|db|sqlite|sqlite3)$/i.test(p) &&
+                        entry.name !== 'package-lock.json') {
+                        files.push({
+                            path: path.relative(__dirname, p),
+                            bytes: fs.statSync(p).size
+                        });
+                    }
+                }
+            }
+
+            scan(__dirname);
+
+            const commands = await old.commands.fetch();
+
+            const report = {
+                oldGuild: OLD,
+                newGuild: NEW,
+                map,
+                matched,
+                unmatched,
+                oldRoles: [...oldRoles.values()].map(r => ({
+                    id: r.id, name: r.name, position: r.position
+                })),
+                newRoles: [...newRoles.values()].map(r => ({
+                    id: r.id, name: r.name, position: r.position
+                })),
+                oldEmojiCount: oldEmojis.size,
+                newEmojiCount: newEmojis.size,
+                emojis: [...oldEmojis.values()].map(e => ({
+                    id: e.id, name: e.name, animated: e.animated
+                })),
+                commands: commands.map(c => c.name),
+                savedFiles: files
+            };
+
+            await i.editReply({
+                content:
+                    '**LSRP Transfer Scan Complete**\n\n' +
+                    'Matched: ' + matched.length + '\n' +
+                    'Unmatched: ' + unmatched.length + '\n' +
+                    'Old emojis: ' + oldEmojis.size + '\n' +
+                    'Old commands: ' + commands.size + '\n' +
+                    'Saved files: ' + files.length + '\n\n' +
+                    'No server data has been changed.',
+                files: [{
+                    attachment: Buffer.from(
+                        JSON.stringify(report, null, 2)
+                    ),
+                    name: 'transfer-report.json'
+                }]
+            });
+
+        } catch (e) {
+            await i.editReply('Scan failed: ' + e.message);
+        }
+    });
+
+    migration.login(process.env.DISCORD_TOKEN)
+        .catch(console.error);
+    return;
+}
+// TEMP_LSRP_TRANSFER_END
+
+
 
 
 const {
